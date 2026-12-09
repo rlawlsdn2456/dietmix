@@ -1,5 +1,19 @@
 # Changelog
 
+## Workbench 0.3.0 (2026-12-09)
+
+- **Data table in the Isoscape tab.** Loaded Excel data appear in an editable table, and the analysis uses this table, so data can also be entered without Excel.
+  - Edit cells, paste blocks copied from Excel, add or delete rows and columns, rename columns.
+  - Save as Excel or CSV. The draft is kept in the browser (localStorage) and can be restored on the next visit.
+  - The analysis options follow the table's columns and keep the current choices.
+- **Adding locations.**
+  - "Pick on map": clicking the map writes latitude and longitude into the selected empty row or a new row (or into the GPS column when that mode is chosen).
+  - Entered points are shown as draggable markers; dragging updates the coordinates, and each marker links to Google Maps and Google Earth.
+  - A paste box reads decimal or degrees-minutes-seconds coordinates, Google Maps URLs (place pin or view centre) and OpenStreetMap URLs.
+  - Site and place-name search uses OpenStreetMap Nominatim.
+- Esri World Imagery added as a satellite base map.
+- Fix: elements with the `hidden` attribute were still shown when their class set a display value (for example, the latitude/longitude and GPS inputs at the same time).
+
 ## Workbench 0.2.0 (2026-12-09)
 
 - **Statistics: sample types and conditions.**

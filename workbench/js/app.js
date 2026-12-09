@@ -312,9 +312,11 @@
     if (/2h|^dd|^δd/.test(s)) return "d2H_water";
     return "other";
   }
-  function buildIsoForm(rows) {
-    const cols = rows.length ? Object.keys(rows[0]) : [];
-    const nums = numericCols(rows), cats = categoricalCols(rows, nums);
+  function buildIsoForm(rows, colsIn) {
+    const cols = colsIn || (rows.length ? Object.keys(rows[0]) : []);
+    const filled = (c) => rows.some((r) => String(r[c] ?? "").trim() !== "");
+    const nums = numericCols(rows).concat(cols.filter((c) => !filled(c) && ISO_RE.test(c.replace(/\s/g, ""))));
+    const cats = categoricalCols(rows, nums);
     const latC = cols.find((c) => /^(위도|lat|latitude|y)$/i.test(c.trim())) || cols.find((c) => /위도|lat/i.test(c)) || "";
     const lonC = cols.find((c) => /^(경도|lon|lng|long|longitude|x)$/i.test(c.trim())) || cols.find((c) => /경도|lon/i.test(c)) || "";
     const gpsC = cols.find((c) => /gps|좌표|coord/i.test(c)) || "";
@@ -365,7 +367,7 @@
       buffer_km: num("#is-buf") ?? 50, ncols: Number($("#is-res").value), perms: Number($("#is-perm").value), cmap: $("#is-cmap").value, lang: LANG.cur };
   }
   async function runIso() {
-    let rows = iso.loader.rows(); const box = $("#iso-results");
+    let rows = iso.ed.records(); const box = $("#iso-results");
     if (!rows.length) { toast(t("err_need_data")); return; }
     const sc = $("#is-scol").value; if (sc) { const sv = $("#is-sval").value; rows = rows.filter((r) => String(r[sc]).trim() === sv); }
     const opts = isoOpts();
@@ -378,6 +380,183 @@
       toast(t("done_in", { s: ((performance.now() - t0) / 1000).toFixed(1) }));
     } catch (e) { showError(box, e); } finally { btn.disabled = false; btn.textContent = t("run"); }
   }
+  // ------------------------------------------------------------------ data table editor and location picking
+  const ED_TEMPLATE = ["지점ID", "유적", "위도", "경도", "시료유형", "d13C_콜라겐", "d15N_콜라겐", "d13C_탄산염", "d18O_탄산염_VPDB", "87Sr/86Sr", "d18O", "비고"];
+  const { parseCoord, parseLocation, fmtDeg } = window.WBEditor;
+  const llOK = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { lat: a, lon: b } : null);
+
+  function setupEditor() {
+    const card = $("#iso-editor-card");
+    card.innerHTML = `
+      <div class="edhead"><h3 data-i18n="ed_title"></h3><span class="small muted" id="ed-count"></span></div>
+      <p class="small muted" data-i18n="ed_lead"></p>
+      <div class="btnrow edtools">
+        <button type="button" class="btn tiny" id="ed-addrow" data-i18n="ed_add_row"></button>
+        <button type="button" class="btn tiny" id="ed-addcol" data-i18n="ed_add_col"></button>
+        <button type="button" class="btn tiny primary" id="ed-pick" aria-pressed="false" data-i18n="ed_pick"></button>
+        <button type="button" class="btn tiny" id="ed-new" data-i18n="ed_new"></button>
+        <button type="button" class="btn tiny" id="ed-xlsx" data-i18n="ed_xlsx"></button>
+        <button type="button" class="btn tiny" id="ed-csv" data-i18n="ed_csv"></button>
+        <button type="button" class="btn tiny" id="ed-restore" hidden><span data-i18n="ed_restore"></span> <span id="ed-restore-n"></span></button>
+      </div>
+      <div class="edloc">
+        <form class="inline2" id="ed-paste-f"><input id="ed-paste" data-i18n-ph="ed_paste_ph" autocomplete="off"><button type="submit" class="btn tiny" data-i18n="ed_add"></button></form>
+        <form class="inline2" id="ed-q-f"><input id="ed-q" data-i18n-ph="ed_search_ph" autocomplete="off"><button type="submit" class="btn tiny" data-i18n="ed_search"></button></form>
+        <div id="ed-results" class="edres"></div>
+        <p class="small muted"><span data-i18n="ed_gmaps_hint"></span> <a href="https://www.google.com/maps" target="_blank" rel="noopener" id="ed-gmaps" data-i18n="ed_gmaps"></a> · <span data-i18n="ed_drag"></span></p>
+      </div>
+      <div class="edwrap" id="ed-table"></div>`;
+    applyI18n(card);
+    iso.ed = new WBEditor.TableEditor($("#ed-table"), { t, storageKey: "wb.iso.table", onchange: onEdChange, onselect: onEdSelect });
+    const saved = iso.ed.saved();
+    iso.ed.setData(ED_TEMPLATE, [], "init");
+    if (saved && saved.rows.some((r) => r.some((v) => String(v).trim() !== ""))) {
+      const b = $("#ed-restore"); b.hidden = false;
+      $("#ed-restore-n").textContent = `(${saved.rows.length})`; applyI18n(b);
+      b.addEventListener("click", () => { iso.ed.setData(saved.cols, saved.rows); b.hidden = true; toast(t("ed_restored")); });
+    }
+    $("#ed-addrow").addEventListener("click", () => { iso.ed.addRow(null, true); const inp = $(`#ed-table tr[data-r="${iso.ed.rows.length - 1}"] input`); if (inp) inp.focus(); });
+    $("#ed-addcol").addEventListener("click", () => { const n = prompt(t("ed_col_name")); if (n) iso.ed.addCol(n); });
+    $("#ed-new").addEventListener("click", () => { if (iso.ed.nonEmptyCount() && !confirm(t("ed_confirm_new"))) return; iso.ed.setData(ED_TEMPLATE, []); });
+    $("#ed-pick").addEventListener("click", () => setPicking(!iso.picking));
+    $("#ed-xlsx").addEventListener("click", () => {
+      const aoa = [iso.ed.cols].concat(iso.ed.rows.map((r) => r.map((v) => (/^\s*[-+]?(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : v))));
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "데이터"); XLSX.writeFile(wb, "isoscape_data.xlsx");
+    });
+    $("#ed-csv").addEventListener("click", () => {
+      const q = (v) => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
+      download("isoscape_data.csv", "﻿" + [iso.ed.cols].concat(iso.ed.rows).map((r) => r.map(q).join(",")).join("\n"), "text/csv");
+    });
+    $("#ed-paste-f").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const ll = parseLocation($("#ed-paste").value);
+      if (ll && ll.short) { toast(t("ed_short")); return; }
+      if (!ll) { toast(t("ed_bad")); return; }
+      addLocation(ll.lat, ll.lon); $("#ed-paste").value = "";
+      if (iso.map) iso.map.setView([ll.lat, ll.lon], Math.max(iso.map.getZoom(), 12));
+    });
+    $("#ed-q-f").addEventListener("submit", (e) => { e.preventDefault(); searchPlace($("#ed-q").value); });
+    $("#ed-gmaps").addEventListener("click", (e) => {
+      if (!iso.map) return;
+      e.preventDefault(); const c = iso.map.getCenter();
+      window.open(`https://www.google.com/maps/@${c.lat.toFixed(5)},${c.lng.toFixed(5)},${iso.map.getZoom()}z`, "_blank", "noopener");
+    });
+  }
+
+  function setPicking(on) {
+    iso.picking = on; const b = $("#ed-pick");
+    b.setAttribute("aria-pressed", String(on)); b.dataset.i18n = on ? "ed_picking" : "ed_pick"; b.textContent = t(b.dataset.i18n);
+    if (iso.map) iso.map.getContainer().classList.toggle("picking", on);
+    if (on && iso.map) iso.map.getContainer().scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function coordSpec(create) {
+    const cols = iso.ed.cols, has = (c) => c && cols.includes(c);
+    if ($("#is-cmode")) {
+      if ($("#is-cmode").value === "gps" && has($("#is-gps").value)) return { gps: $("#is-gps").value };
+      if ($("#is-cmode").value === "two" && has($("#is-lat").value) && has($("#is-lon").value) && $("#is-lat").value !== $("#is-lon").value) return { lat: $("#is-lat").value, lon: $("#is-lon").value };
+    }
+    const lat = cols.find((c) => /^(위도|lat|latitude)$/i.test(c.trim())) || cols.find((c) => /위도|lat/i.test(c));
+    const lon = cols.find((c) => /^(경도|lon|lng|longitude)$/i.test(c.trim())) || cols.find((c) => /경도|lon/i.test(c));
+    if (lat && lon) return { lat, lon };
+    const gps = cols.find((c) => /gps|좌표|coord/i.test(c));
+    if (gps) return { gps };
+    if (!create) return null;
+    iso.ed.ensureCol("위도"); iso.ed.ensureCol("경도");
+    return { lat: "위도", lon: "경도" };
+  }
+  function rowLL(i, spec) {
+    spec = spec || coordSpec();
+    if (!spec) return null;
+    if (spec.gps) { const ll = parseLocation(iso.ed.get(i, spec.gps)); return ll && !ll.short ? ll : null; }
+    return llOK(parseCoord(iso.ed.get(i, spec.lat)), parseCoord(iso.ed.get(i, spec.lon)));
+  }
+  function writeLL(i, lat, lon) {
+    const spec = coordSpec(true);
+    if (spec.gps) iso.ed.setCell(i, spec.gps, `${fmtDeg(lat)}, ${fmtDeg(lon)}`);
+    else { iso.ed.setCell(i, spec.lat, fmtDeg(lat), true); iso.ed.setCell(i, spec.lon, fmtDeg(lon)); }
+  }
+  const nameCol = () => iso.ed.cols.find((c) => /유적|site|지점명|장소|place|name/i.test(c) && !/id$|번호/i.test(c));
+  const idCol = () => iso.ed.cols.find((c) => /(^|[^a-z])id$|번호|지점id/i.test(c));
+  function rowLabel(i) {
+    const n = nameCol(), d = idCol();
+    return [d && iso.ed.get(i, d), n && iso.ed.get(i, n)].filter(Boolean).join(" · ") || `#${i + 1}`;
+  }
+  function addLocation(lat, lon, name) {
+    const spec = coordSpec(true);
+    let i = iso.ed.sel;
+    if (!(i >= 0 && i < iso.ed.rows.length && !rowLL(i, spec))) i = iso.ed.addRow(null, true);
+    writeLL(i, lat, lon);
+    const d = idCol(); if (d && !iso.ed.get(i, d)) iso.ed.setCell(i, d, `S${String(i + 1).padStart(3, "0")}`, true);
+    const n = nameCol(); if (name && n && !iso.ed.get(i, n)) iso.ed.setCell(i, n, name, true);
+    iso.ed.select(i, true);
+    toast(`${t("ed_added")} #${i + 1}: ${fmtDeg(lat)}, ${fmtDeg(lon)}`);
+  }
+
+  function edIcon(sel) { return L.divIcon({ className: "edpin" + (sel ? " sel" : ""), iconSize: [14, 14], iconAnchor: [7, 7] }); }
+  function drawEdPoints() {
+    if (!iso.map || !iso.edLayer || !iso.ed) return;
+    iso.edLayer.clearLayers(); iso.edMarkers = {};
+    const spec = coordSpec();
+    if (!spec) return;
+    iso.ed.rows.forEach((_, i) => {
+      const ll = rowLL(i, spec); if (!ll) return;
+      const m = L.marker([ll.lat, ll.lon], { draggable: true, icon: edIcon(i === iso.ed.sel), keyboard: false, title: rowLabel(i) });
+      m.on("dragend", (ev) => { const p = ev.target.getLatLng(); writeLL(i, p.lat, p.lng); iso.ed.select(i, true); });
+      m.on("click", () => {
+        iso.ed.select(i, true);
+        const p = m.getLatLng();
+        m.bindPopup(`<b>${esc(rowLabel(i))}</b><br>${fmtDeg(p.lat)}, ${fmtDeg(p.lng)}<br><a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}" target="_blank" rel="noopener">${esc(t("ed_gmaps_pt"))}</a> · <a href="https://earth.google.com/web/@${p.lat},${p.lng},300a,20000d,35y,0h,0t,0r" target="_blank" rel="noopener">${esc(t("open_earth"))}</a>`).openPopup();
+      });
+      m.addTo(iso.edLayer); iso.edMarkers[i] = m;
+    });
+  }
+  function onEdSelect(i) {
+    if (!iso.edMarkers) return;
+    if (iso.edPrevSel !== undefined && iso.edMarkers[iso.edPrevSel]) iso.edMarkers[iso.edPrevSel].setIcon(edIcon(false));
+    if (iso.edMarkers[i]) iso.edMarkers[i].setIcon(edIcon(true));
+    iso.edPrevSel = i;
+  }
+  function edSignature(recs) {
+    const nums = numericCols(recs), cats = categoricalCols(recs, nums);
+    return JSON.stringify([iso.ed.cols, nums, cats.map((c) => [c, [...new Set(recs.map((r) => String(r[c]).trim()))].slice(0, 80)])]);
+  }
+  function rebuildIsoForm() {
+    const keep = $$("#iso-options select, #iso-options input").map((e) => [e.id, e.type === "checkbox" ? e.checked : e.value]);
+    const recs = iso.ed.records();
+    buildIsoForm(recs, iso.ed.cols);
+    iso.sig = edSignature(recs);
+    for (const [id, v] of keep) {
+      const e = document.getElementById(id); if (!e) continue;
+      if (e.type === "checkbox") e.checked = v;
+      else if (e.tagName === "SELECT") { if ([...e.options].some((o) => o.value === v)) { e.value = v; e.dispatchEvent(new Event("change")); } }
+      else e.value = v;
+    }
+  }
+  function onEdChange(kind) {
+    $("#ed-count").textContent = t("ed_rows", { n: iso.ed.nonEmptyCount() });
+    if (kind === "structure" || kind === "init" || !$("#iso-options select")) rebuildIsoForm();
+    else if (edSignature(iso.ed.records()) !== iso.sig) rebuildIsoForm();
+    drawEdPoints();
+  }
+
+  async function searchPlace(q) {
+    q = String(q || "").trim(); if (!q) return;
+    const box = $("#ed-results"); box.innerHTML = `<p class="small muted">…</p>`;
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=${LANG.cur === "en" ? "en,ko" : "ko,en"}&q=${encodeURIComponent(q)}`;
+      const r = await fetch(url, { headers: { Accept: "application/json" } });
+      const res = r.ok ? await r.json() : [];
+      if (!res.length) { box.innerHTML = `<p class="small muted">${esc(t("ed_none_found"))}</p>`; return; }
+      box.innerHTML = `<ul>${res.map((x, k) => `<li><span>${esc(x.display_name)}</span> <button type="button" class="btn tiny" data-k="${k}" data-a="add">${esc(t("ed_add"))}</button> <button type="button" class="btn tiny" data-k="${k}" data-a="go">${esc(t("ed_move"))}</button></li>`).join("")}</ul><p class="small muted">${esc(t("ed_credit"))} · © OpenStreetMap contributors</p>`;
+      $$("button", box).forEach((b) => b.addEventListener("click", () => {
+        const x = res[+b.dataset.k], lat = +x.lat, lon = +x.lon;
+        if (b.dataset.a === "add") addLocation(lat, lon, (x.name || x.display_name.split(",")[0]).trim());
+        if (iso.map) iso.map.setView([lat, lon], Math.max(iso.map.getZoom(), 13));
+      }));
+    } catch (e) { box.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
+  }
+
   function lutColor(cm, f) { const s = CMAPS[cm] || CMAPS.viridis; const x = Math.min(1, Math.max(0, f)) * (s.length - 1); const i = Math.min(s.length - 2, Math.floor(x)); const a = hex(s[i]), b = hex(s[i + 1]), w = x - i; return [0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * w)); }
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   function ensureMap() {
@@ -385,7 +564,8 @@
     const map = L.map("map", { zoomControl: true, attributionControl: true }).setView([36.3, 127.8], 6);
     const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap contributors" });
     const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)" });
-    const bases = { "OpenStreetMap": osm, "OpenTopoMap": topo };
+    const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Tiles © Esri — Esri, Maxar, Earthstar Geographics, GIS User Community" });
+    const bases = { "OpenStreetMap": osm, "OpenTopoMap": topo, [LANG.cur === "en" ? "Satellite (Esri)" : "위성 영상(Esri)"]: sat };
     const key = store.get("wb.vworld");
     if (key) {
       bases["VWorld 기본"] = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${encodeURIComponent(key)}/Base/{z}/{y}/{x}.png`, { maxZoom: 19, attribution: "© VWorld (국토교통부)" });
@@ -395,6 +575,10 @@
     iso.layerCtl = L.control.layers(bases, {}, { collapsed: true }).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
     iso.map = map;
+    iso.edLayer = L.layerGroup().addTo(map);
+    iso.layerCtl.addOverlay(iso.edLayer, t("ed_points"));
+    map.on("click", (e) => { if (iso.picking) addLocation(e.latlng.lat, e.latlng.lng); });
+    setTimeout(drawEdPoints, 0);
     $("#map-controls").innerHTML = `<label><span data-i18n="show"></span> <select id="mp-show">${opt("pred", t("show_pred"))}${opt("se", t("show_se"))}</select></label>
       <label><span data-i18n="opacity"></span> <input type="range" id="mp-op" min="0.1" max="1" step="0.05" value="0.75"></label>
       <label><input type="checkbox" id="mp-pts" checked> <span data-i18n="show_points"></span></label>
@@ -485,7 +669,7 @@
     $$(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
     applyI18n();
     if (stats.prof && stats.loader.rows().length) { const S = statsState(); PY.run("profile", { records: stats.loader.rows(), opts: { sheet: stats.loader.sheet || "", sample_type: S.sample_type, lang: l } }).then((P) => { stats.prof = P; buildStatsForm(P, S); }).catch(() => {}); }
-    if (iso.loader && iso.loader.rows().length) buildIsoForm(iso.loader.rows());
+    if (iso.ed) { iso.ed.render(); rebuildIsoForm(); setPicking(!!iso.picking); $("#ed-count").textContent = t("ed_rows", { n: iso.ed.nonEmptyCount() }); }
     if (loadRegistry.done) loadRegistry();
     PY.set(PY.state);
     toast(t("lang_note"));
@@ -497,7 +681,8 @@
     stats.loader = new Loader($("#stats-loader"), { example: "examples/stats_example.xlsx" });
     stats.loader.onchange = () => profileStats(null);
     iso.loader = new Loader($("#iso-loader"), { example: "examples/isoscape_example.xlsx" });
-    iso.loader.onchange = buildIsoForm;
+    setupEditor();
+    iso.loader.onchange = (rows) => { const cols = []; rows.forEach((r) => Object.keys(r).forEach((c) => { if (!cols.includes(c)) cols.push(c); })); iso.ed.setData(cols, rows); };
     $("#stats-run").addEventListener("click", runStats);
     $("#iso-run").addEventListener("click", runIso);
     $$(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === LANG.cur)));
