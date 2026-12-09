@@ -62,6 +62,15 @@ class Features:
         return np.column_stack(cols)
 
 
+def l1_logistic(**kw):
+    """L1 logistic regression for scikit-learn before and after `penalty` was replaced by `l1_ratio` (1.8+)."""
+    from sklearn.linear_model import LogisticRegression
+    import inspect
+    if "penalty" in inspect.signature(LogisticRegression).parameters:
+        return LogisticRegression(penalty="l1", **kw)
+    return LogisticRegression(l1_ratio=1.0, **kw)
+
+
 class Maxent:
     def __init__(self, kinds="lqh", beta=1.0, bg_weight=100.0):
         self.kinds, self.beta, self.bgw = kinds, beta, bg_weight
@@ -80,7 +89,7 @@ class Maxent:
         X = np.vstack([Fp, Fb]) * self.scale
         y = np.r_[np.ones(npres), np.zeros(len(Fb))]
         w = np.r_[np.ones(npres), np.full(len(Fb), self.bgw)]
-        self.m = LogisticRegression(penalty="l1", C=1.0, solver="liblinear", max_iter=5000, tol=1e-6)
+        self.m = l1_logistic(C=1.0, solver="liblinear", max_iter=5000, tol=1e-6)
         self.m.fit(X, y, sample_weight=w)
         eta_b = self.m.decision_function(Fb * self.scale)
         self.shift = eta_b.max()
