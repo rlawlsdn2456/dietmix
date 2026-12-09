@@ -17,6 +17,8 @@
 >
 > **바로 쓰기:** 회원가입 없이 https://rlawlsdn2456.github.io/dietmix/ 에 접속하거나 위 QR 코드를 휴대폰으로 찍습니다. 인터넷 없이 쓰려면 저장소를 내려받아(Download ZIP) 압축을 풀고 `index.html`을 크롬·엣지·파이어폭스로 엽니다. 누구나 무료로 쓰고 고치고 재배포할 수 있습니다(MIT 라이선스, 이용 조건은 [`TERMS.md`](TERMS.md)). 엑셀 입력 양식은 [`docs/input_format.md`](docs/input_format.md)와 [`docs/excel_template.md`](docs/excel_template.md), 모형 설명은 [`docs/model.md`](docs/model.md), 결과 해석은 [`docs/interpretation.md`](docs/interpretation.md)에 있습니다. 앱의 「예제 엑셀 받기」로 빈 양식과 예제를 받을 수 있습니다.
 
+> **새 기능: 고고 자연과학 워크벤치** — 기술통계·집단 비교·PCA와 동위원소 아이소스케이프(크리깅·IDW, 유의성 검정, QGIS/구글 어스 내보내기)를 브라우저 안 파이썬으로 실행합니다: **https://rlawlsdn2456.github.io/dietmix/workbench/** ([설명](workbench/README.md)). *New: an archaeological-science workbench (statistics, PCA, isoscapes) at the link above.*
+
 ## What it does
 
 - **Model.** A Dirichlet prior on source proportions, up to two fixed or random factors (nested or not) and one continuous covariate in ILR space. Source means and precisions are estimated from their summaries, and trophic discrimination factors (TDF) are set per source. Concentration dependence is optional. The error structure is `resid*process` (MixSIAR default), `process` (MixSIR) or `resid`.

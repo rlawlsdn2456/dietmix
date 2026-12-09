@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "updated": "2026-12-09",
+  "how_to_submit": "https://github.com/rlawlsdn2456/dietmix/issues/new?template=dataset.yml",
+  "datasets": [
+    {
+      "id": "neasia-human-collagen-cn",
+      "module": "stats",
+      "title": {"ko": "연해주·아무르·한반도 인골 콜라겐 δ13C·δ15N", "en": "Human bone collagen δ13C/δ15N — Primorye, Amur and Korea"},
+      "description": {"ko": "공개 문헌에서 모은 인골 콜라겐 탄소·질소 안정동위원소 자료(347점). 지역·시기·유적과 C:N 포함.", "en": "Human bone collagen carbon and nitrogen isotopes compiled from published sources (n = 347), with region, period, site and C:N."},
+      "n": 347,
+      "region": "Primorye, Amur, Korean Peninsula",
+      "period": "Neolithic – Joseon",
+      "variables": ["d13C", "d15N", "C:N"],
+      "source": "Published literature; see the 참고문헌 column of each row (Choy et al. 2009–2021; Fleming 2020; Kuzmin et al. 2002–2018; 신지영 외; 민찬홍 2022 etc.)",
+      "license": "Values from the cited publications; cite the original sources. Compilation: MIT (dietmix).",
+      "file": "registry/data/neasia_human_collagen_c_n.csv",
+      "synthetic": false
+    },
+    {
+      "id": "synthetic-d18o-korea",
+      "module": "isoscape",
+      "title": {"ko": "한반도 δ18O 모의자료 (아이소스케이프 연습용)", "en": "Synthetic δ18O for the Korean Peninsula (isoscape practice)"},
+      "description": {"ko": "육지 위 90 지점에 위도·내륙 경향과 공간상관 잡음을 넣어 만든 모의자료입니다. 실제 측정값이 아니므로 인용하지 마십시오.", "en": "90 land points with a latitude/continentality trend and spatially correlated noise. Not measurements; do not cite."},
+      "n": 90,
+      "region": "Korean Peninsula",
+      "period": "—",
+      "variables": ["d18O"],
+      "source": "Generated for this workbench (seed 42)",
+      "license": "CC0",
+      "file": "registry/data/synthetic_d18o_korea.csv",
+      "synthetic": true
+    }
+  ]
+}

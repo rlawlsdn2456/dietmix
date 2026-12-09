@@ -1,0 +1,45 @@
+"""JSON-in / JSON-out entry point the browser worker calls (keeps the JS side free of Python objects)."""
+
+import json
+import math
+import traceback
+
+import wb_common
+
+VERSION = "0.1.0"
+
+
+def _san(o):
+    """NaN/inf -> None so the browser's JSON.parse accepts the result."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _san(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_san(v) for v in o]
+    return wb_common.clean(o)
+
+
+def call(name: str, payload: str) -> str:
+    try:
+        args = json.loads(payload) if payload else {}
+        if name == "stats":
+            import wb_stats
+            wb_common.close_all("stats_")
+            out = wb_stats.run(args["records"], args.get("opts", {}))
+        elif name == "isoscape":
+            import wb_isoscape
+            wb_common.close_all("iso_")
+            out = wb_isoscape.run(args["records"], args.get("opts", {}))
+            out["data"]["prj"] = wb_isoscape.PRJ_WGS84
+        elif name == "export_figure":
+            out = {"b64": wb_common.export_figure(args["key"], args.get("fmt", "png"), int(args.get("dpi", 300)))}
+        elif name == "version":
+            import numpy, scipy, pandas, matplotlib
+            out = {"workbench": VERSION, "numpy": numpy.__version__, "scipy": scipy.__version__,
+                   "pandas": pandas.__version__, "matplotlib": matplotlib.__version__}
+        else:
+            raise ValueError(f"unknown call: {name}")
+        return json.dumps({"ok": True, "result": _san(out)}, allow_nan=False, default=str)
+    except Exception as exc:  # reported to the page
+        return json.dumps({"ok": False, "error": str(exc), "trace": traceback.format_exc()[-2000:]})

@@ -1,0 +1,55 @@
+name: "자료 등록 신청 / Dataset submission"
+description: "워크벤치 공개 자료실에 자료를 등록 신청합니다 / Submit a data set to the workbench registry"
+title: "[dataset] "
+labels: ["dataset"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        공개 자료실에는 **출처가 공개된 자료**만 등록합니다. 엑셀(.xlsx) 또는 CSV 파일을 아래 '파일' 칸에 끌어다 놓아 첨부하세요. 검토 후 `workbench/registry/`에 추가됩니다.
+        Only data with a published or citable source are listed. Attach an .xlsx or .csv file in the "File" box. After review it is added to `workbench/registry/`.
+  - type: input
+    id: title
+    attributes: {label: "제목 / Title", placeholder: "예: 김해 ○○유적 인골 δ13C·δ15N"}
+    validations: {required: true}
+  - type: dropdown
+    id: module
+    attributes:
+      label: "분석 탭 / Analysis tab"
+      options: ["통계·시각화 / Statistics", "아이소스케이프 / Isoscape", "식단 혼합모형 / Diet mixing (dietmix)"]
+    validations: {required: true}
+  - type: input
+    id: region
+    attributes: {label: "지역 / Region"}
+    validations: {required: true}
+  - type: input
+    id: period
+    attributes: {label: "시기 / Period"}
+  - type: input
+    id: variables
+    attributes: {label: "변수 / Variables", placeholder: "d13C, d15N, C:N, 87Sr/86Sr, 위도, 경도 …"}
+    validations: {required: true}
+  - type: input
+    id: n
+    attributes: {label: "시료 수 / Number of samples"}
+  - type: textarea
+    id: source
+    attributes: {label: "출처 (논문·보고서) / Source (paper or report, DOI)"}
+    validations: {required: true}
+  - type: dropdown
+    id: license
+    attributes:
+      label: "이용 조건 / Licence"
+      options: ["CC BY 4.0", "CC0", "원 출판물 인용 조건을 따름 / Cite the original publication", "기타 (아래 적기) / Other (describe below)"]
+    validations: {required: true}
+  - type: textarea
+    id: file
+    attributes: {label: "파일 / File", description: "엑셀 또는 CSV 파일을 끌어다 놓으세요 / Drag the .xlsx or .csv file here"}
+    validations: {required: true}
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: "확인 / Confirmation"
+      options:
+        - label: "이 자료를 공개할 권한이 있고, 개인정보나 미공개 유적 위치가 포함되지 않았습니다 / I may publish these data, and they contain no personal data or undisclosed site locations"
+          required: true

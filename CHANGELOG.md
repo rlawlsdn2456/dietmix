@@ -1,5 +1,15 @@
 # Changelog
 
+## Workbench 0.1.0 (2026-12-09)
+
+- **Archaeo-Science Workbench (`workbench/`), phase 1.** The dietmix engine itself is unchanged (0.4.0). A second browser app at https://rlawlsdn2456.github.io/dietmix/workbench/, in Korean and English, with analyses in Python inside the browser (Pyodide 0.27.7).
+  - **Statistics tab.** Descriptive statistics with Shapiro–Wilk; Levene; Student and Welch t (Hedges g), Mann–Whitney (rank-biserial r); one-way and Welch ANOVA (η²), Kruskal–Wallis (ε²) with Games–Howell and Dunn–Holm post-hoc tests; Pearson/Spearman correlation with Holm correction; PCA with biplot and scree plot; scatter plots with 95% ellipses; box plots.
+  - **Isoscape tab.** Ordinary and universal kriging and IDW; variograms fitted by Cressie weighted least squares with permutation envelopes; Moran's I on values and on cross-validation residuals; leave-one-out cross-validation (closed form for kriging) comparing all methods; hull or land masks. Results go on a Leaflet map (OpenStreetMap, OpenTopoMap, optional VWorld key), with Google Earth links for points, and can be exported as Esri ASCII grids with a WGS84 `.prj` for QGIS, CSV, KML and GeoJSON.
+  - Figures download as SVG (editable text), PNG at 300 dpi and PDF; tables as CSV or one Excel workbook.
+  - **Data registry.** `workbench/registry/index.json` lists data sets with published sources, and the new issue form (`.github/ISSUE_TEMPLATE/dataset.yml`) is how to submit one.
+  - Example workbooks: `workbench/examples/stats_example.xlsx` (published human collagen data) and `workbench/examples/isoscape_example.xlsx` (synthetic).
+  - Tests: `tests/test_workbench.py` (Welch/Games–Howell identities, Dunn–Holm, kriging LOOCV against refitting, Moran's I, variogram recovery, end-to-end runs).
+
 ## 0.4.0 (2026-11-20)
 
 - **Validated against R MixSIAR 3.1.12 (JAGS 4.3.2).** Five models are fitted with identical inputs in MixSIAR, the dietmix Python engine and the dietmix browser engine: four MixSIAR example datasets (killer whale, Palmyra, lake, geese) and one archaeological model (Primorye coastal humans). Scripts and result tables are in `validation/`.

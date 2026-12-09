@@ -8,3 +8,12 @@ dietmix is an independent implementation. It contains no MixSIAR, JAGS or R code
 - **SheetJS.** The browser app loads SheetJS Community Edition 0.18.5 (Apache-2.0) from cdnjs to read and write Excel files. It is not bundled.
 - **Fonts.** IBM Plex Sans KR and IBM Plex Mono (SIL OFL 1.1) are loaded from Google Fonts.
 - **Validation only.** `validation/` runs the R package MixSIAR 3.1.12 (GPL-3) and JAGS 4.3 on MixSIAR's own example data (`killerwhale`, `palmyra`, `lake`, `geese`; shipped with MixSIAR under GPL-3). Those example files are read from the installed MixSIAR package at run time and are not copied into this repository. The result tables in `validation/results/` are summary statistics produced by this comparison.
+
+## Workbench (`workbench/`)
+
+- **Pyodide** 0.27.7 (MPL-2.0), with NumPy (BSD-3), SciPy (BSD-3), pandas (BSD-3) and Matplotlib (PSF-based Matplotlib licence), is loaded from cdn.jsdelivr.net at run time. It is not bundled.
+- **Leaflet** 1.9.4 (BSD-2-Clause) is loaded from cdnjs.
+- **NanumGothic** (`workbench/fonts/NanumGothic-Regular.ttf`, © NAVER Corporation) is bundled under the SIL Open Font License 1.1; see `workbench/fonts/OFL.txt`.
+- **Map tiles.** © OpenStreetMap contributors (ODbL); OpenTopoMap (CC-BY-SA); VWorld (국토교통부) only when the user enters their own API key. Tiles are requested by the user's browser and are not redistributed.
+- **Example data.** `workbench/examples/stats_example.xlsx` and `workbench/registry/data/neasia_human_collagen_c_n.csv` are values from the publications cited in each row. `isoscape_example.xlsx` and `synthetic_d18o_korea.csv` are synthetic (CC0).
+
