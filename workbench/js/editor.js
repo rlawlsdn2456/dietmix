@@ -57,6 +57,8 @@
     /** opts: { onchange(kind), onselect(row), storageKey, t(key) } */
     constructor(el, opts) {
       this.el = el; this.opts = opts || {}; this.cols = []; this.rows = []; this.sel = -1; this._timer = null;
+      this.uid = "ed" + Math.random().toString(36).slice(2, 8);
+      el.addEventListener("change", (e) => { const s = e.target.closest("select[data-tool]"); if (s && this.opts.onColTool) this.opts.onColTool(+s.dataset.tool, s.value); });
       el.addEventListener("input", (e) => this._onInput(e));
       el.addEventListener("focusin", (e) => { const r = e.target.closest && e.target.closest("tr[data-r]"); if (r) this.select(+r.dataset.r, false); });
       el.addEventListener("paste", (e) => this._onPaste(e));
@@ -117,10 +119,37 @@
       if (tr) { tr.classList.add("sel"); if (scroll) tr.scrollIntoView({ block: "nearest" }); }
       if (this.opts.onselect) this.opts.onselect(i);
     }
+    _toolsRow() {
+      if (!this.opts.colTools) return "";
+      return `<tr class="tools"><th class="rn"></th>${this.cols.map((c, j) => `<th>${this.opts.colTools(j, c)}</th>`).join("")}<th></th></tr>`;
+    }
+    refreshColTools() {
+      const tr = this.el.querySelector("tr.tools");
+      if (!tr || !this.opts.colTools) return;
+      const tmp = document.createElement("tbody"); tmp.innerHTML = this._toolsRow();
+      tr.replaceWith(tmp.firstElementChild);
+    }
+    _datalists() {
+      if (!this.opts.suggest) return "";
+      return this.cols.map((c, j) => {
+        const seen = new Set(), list = [];
+        for (const v of this.opts.suggest(c) || []) if (!seen.has(v)) { seen.add(v); list.push(v); }
+        for (const r of this.rows) { const v = String(r[j] ?? "").trim(); if (v && !seen.has(v) && !/^[-+.\d\s,]+$/.test(v) && seen.size < 40) { seen.add(v); list.push(v); } }
+        return list.length ? `<datalist id="${this.uid}-${j}">${list.map((v) => `<option value="${esc(v)}">`).join("")}</datalist>` : "";
+      }).join("");
+    }
+    setColumn(name, values) {
+      let j = this.colIndex(name);
+      if (j < 0) { this.cols.push(name); this.rows.forEach((r) => r.push("")); j = this.cols.length - 1; }
+      values.forEach((v, i) => { if (this.rows[i]) this.rows[i][j] = v === null || v === undefined ? "" : String(v); });
+      this.render(); this._changed("structure");
+    }
     render() {
-      const head = `<tr><th class="rn">#</th>${this.cols.map((c, j) => `<th><span class="cn" data-ren="${j}" title="${esc(this.t("ed_rename"))}">${esc(c)}</span><button type="button" class="x" data-delcol="${j}" title="${esc(this.t("ed_del_col"))}" aria-label="${esc(this.t("ed_del_col"))}">×</button></th>`).join("")}<th></th></tr>`;
-      const body = this.rows.map((r, i) => `<tr data-r="${i}" class="${i === this.sel ? "sel" : ""}"><td class="rn">${i + 1}</td>${r.map((v, j) => `<td><input data-c="${j}" value="${esc(v)}" aria-label="${esc(this.cols[j])} ${i + 1}"></td>`).join("")}<td><button type="button" class="x" data-delrow="${i}" title="${esc(this.t("ed_del_row"))}" aria-label="${esc(this.t("ed_del_row"))}">×</button></td></tr>`).join("");
-      this.el.innerHTML = `<table class="ed"><thead>${head}</thead><tbody>${body || `<tr><td class="rn"></td><td colspan="${Math.max(1, this.cols.length)}" class="muted small">${esc(this.t("ed_empty"))}</td></tr>`}</tbody></table>`;
+      const dl = this._datalists();
+      const head = `<tr><th class="rn">#</th>${this.cols.map((c, j) => `<th><span class="cn" data-ren="${j}" title="${esc(this.t("ed_rename"))}">${esc(c)}</span><button type="button" class="x" data-delcol="${j}" title="${esc(this.t("ed_del_col"))}" aria-label="${esc(this.t("ed_del_col"))}">×</button></th>`).join("")}<th></th></tr>${this._toolsRow()}`;
+      const hasDl = new Set(); dl.replace(/id="[^"]+-(\d+)"/g, (_, j) => hasDl.add(+j));
+      const body = this.rows.map((r, i) => `<tr data-r="${i}" class="${i === this.sel ? "sel" : ""}"><td class="rn">${i + 1}</td>${r.map((v, j) => `<td><input data-c="${j}" value="${esc(v)}"${hasDl.has(j) ? ` list="${this.uid}-${j}"` : ""} aria-label="${esc(this.cols[j])} ${i + 1}"></td>`).join("")}<td><button type="button" class="x" data-delrow="${i}" title="${esc(this.t("ed_del_row"))}" aria-label="${esc(this.t("ed_del_row"))}">×</button></td></tr>`).join("");
+      this.el.innerHTML = `${dl}<table class="ed"><thead>${head}</thead><tbody>${body || `<tr><td class="rn"></td><td colspan="${Math.max(1, this.cols.length)}" class="muted small">${esc(this.t("ed_empty"))}</td></tr>`}</tbody></table>`;
     }
     _changed(kind) {
       clearTimeout(this._timer);

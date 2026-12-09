@@ -121,8 +121,15 @@
   }
 
   // ------------------------------------------------------------------ results rendering
-  function renderResults(box, res, prefix) {
+  function renderResults(box, res, prefix, metaFn) {
     const parts = [];
+    const sm = res.summary;
+    parts.push(`<div class="sumcard"><div class="edhead"><h3>${esc(t("sum_title"))}</h3><button type="button" class="btn tiny" data-copy="1">${esc(t("copy"))}</button></div>
+      ${sm ? `<p class="small"><b>${esc(t("sum_methods"))}.</b> ${esc(sm.methods)}</p><b class="small">${esc(t("sum_findings"))}</b><ul class="small">${sm.findings.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+      <p class="small muted">${esc(t("rep_lead"))}</p>
+      <div class="btnrow"><button type="button" class="btn primary" data-rep="zip">${esc(t("rep_zip"))}</button><button type="button" class="btn" data-rep="docx">${esc(t("rep_docx"))}</button>
+      <button type="button" class="btn" data-rep="html">${esc(t("rep_html"))}</button><button type="button" class="btn" data-rep="print">${esc(t("rep_print"))}</button>
+      <button type="button" class="btn" data-xlsx="1">${esc(t("dl_all_xlsx"))}</button></div></div>`);
     if (res.notes && res.notes.length) parts.push(`<div class="notes"><b data-i18n="notes"></b><ul>${res.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`);
     const figs = Object.entries(res.figures || {});
     for (const [k, f] of figs) {
@@ -130,7 +137,6 @@
         <div class="btnrow"><button type="button" class="btn tiny" data-dl="svg" data-i18n="dl_svg"></button><button type="button" class="btn tiny" data-dl="png" data-i18n="dl_png"></button><button type="button" class="btn tiny" data-dl="pdf" data-i18n="dl_pdf"></button></div></div>`);
     }
     const tabs = Object.entries(res.tables || {});
-    if (tabs.length) parts.push(`<div class="btnrow"><button type="button" class="btn" data-xlsx="1" data-i18n="dl_all_xlsx"></button></div>`);
     for (const [k, tb] of tabs) {
       const sigCols = tb.columns.map((c, i) => (/^(p|보정 p|Adjusted p|permutation p|순열 p)/i.test(c) ? i : -1)).filter((i) => i >= 0);
       parts.push(`<details class="tbl" ${["desc", "tests", "summary", "compare", "significance"].includes(k) ? "open" : ""}><summary>${esc(tb.title)}</summary>
@@ -157,15 +163,41 @@
       const csv = [tb.columns].concat(tb.rows).map((r) => r.map((v) => { const s = v === null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\n");
       download(`${prefix}_${b.dataset.csv}.csv`, "﻿" + csv, "text/csv");
     }));
+    const meta = () => Object.assign({ lang: LANG.cur, prefix }, metaFn ? metaFn(res) : {});
     const xb = $("[data-xlsx]", box);
-    if (xb) xb.addEventListener("click", () => {
-      const wb = XLSX.utils.book_new(); const used = new Set();
-      for (const [k, tb] of Object.entries(res.tables)) {
-        let name = (tb.title || k).replace(/[\][:*?/\\]/g, " ").slice(0, 28); let i = 2; while (used.has(name)) name = name.slice(0, 25) + " " + i++; used.add(name);
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([tb.columns].concat(tb.rows)), name);
-      }
-      XLSX.writeFile(wb, `${prefix}_results.xlsx`);
+    if (xb) xb.addEventListener("click", () => XLSX.writeFile(WBReport.resultsWorkbook(res, meta()), `${prefix}_results.xlsx`));
+    const cb = $("[data-copy]", box);
+    if (cb && sm) cb.addEventListener("click", async () => {
+      const text = `${t("sum_methods")}\n${sm.methods}\n\n${t("sum_findings")}\n${sm.findings.map((f) => "- " + f).join("\n")}`;
+      try { await navigator.clipboard.writeText(text); toast(t("copied")); } catch (e) { toast(e.message); }
     });
+    $$("[data-rep]", box).forEach((b) => b.addEventListener("click", async () => {
+      const kind = b.dataset.rep, label = b.textContent;
+      if (kind === "html") { download(`${prefix}_report.html`, WBReport.html(res, meta()), "text/html"); return; }
+      if (kind === "print") {
+        const url = URL.createObjectURL(new Blob([WBReport.html(res, meta())], { type: "text/html" }));
+        const w = window.open(url, "_blank");
+        if (!w) { toast(t("rep_popup")); return; }
+        w.addEventListener("load", () => setTimeout(() => { try { w.print(); } catch (e) { /* user prints manually */ } }, 400));
+        return;
+      }
+      b.disabled = true; b.textContent = t("rep_busy");
+      try {
+        const pngs = await figurePngs(res, kind === "zip" ? 300 : 200);
+        if (kind === "docx") download(`${prefix}_report.docx`, await WBReport.docx(res, meta(), pngs));
+        else download(`${prefix}_results.zip`, await WBReport.zip(res, meta(), pngs));
+      } catch (e) { toast(e.message); } finally { b.disabled = false; b.textContent = label; }
+    }));
+  }
+  async function figurePngs(res, dpi) {
+    const out = {};
+    for (const [k, f] of Object.entries(res.figures || {})) {
+      const key = f.key || k;
+      const r = await PY.run("export_figure", { key, fmt: "png", dpi });
+      const bin = atob(r.b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      out[key] = u;
+    }
+    return out;
   }
   function showError(box, e) { box.innerHTML = `<div class="error">${esc(e.message || e)}</div>`; }
 
@@ -178,15 +210,171 @@
   const chk = (id, on, label, badge) => `<label class="inline"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span>${esc(label)}</span>${badge ? `<span class="badge rec">${esc(t("rec_badge"))}</span>` : ""}</label>`;
   const sel = (id, items, cur, blank) => `<select id="${id}">${blank ? opt("", blank, !cur) : ""}${items.map(([v, l]) => opt(v, l, v === cur)).join("")}</select>`;
 
-  async function profileStats(sampleType) {
-    const rows = stats.loader.rows(); stats.rows = rows;
-    if (!rows.length) return;
-    $("#stats-options").innerHTML = `<p class="muted small">${esc(t("profiling"))}</p>`;
-    $("#stats-rec").innerHTML = "";
+  // ---------- statistics data table
+  const STATS_TEMPLATES = {
+    human: ["시료ID", "유적", "지역", "시대", "14C연대(BP)", "성별", "연령", "병리", "d13C_콜라겐", "d15N_콜라겐", "C:N"],
+    animal: ["시료ID", "유적", "시대", "종", "세부·아종", "성별", "연령", "가축·야생", "부위", "d13C_콜라겐", "d15N_콜라겐", "C:N"],
+    plant: ["시료ID", "유적", "시대", "분류군", "부위", "탄화 여부", "광합성경로", "d13C", "d15N"],
+    water: ["시료ID", "수원", "지역", "채수 시기(계절)", "고도(m)", "d18O", "d2H"],
+    organic: ["시료ID", "시료 종류", "유적", "층위", "깊이(cm)", "14C연대(BP)", "d13C", "d15N", "C:N"],
+    other: ["시료ID", "집단", "d13C", "d15N"],
+  };
+  const ROLE_COL = { site: "유적", region: "지역", date: "14C연대(BP)", period: "시대", culture: "문화", sex: "성별", age: "연령", health: "병리",
+    species: "종", subspecies: "세부·아종", status: "가축·야생", element: "부위", charred: "탄화 여부", pathway: "광합성경로", water_type: "수원",
+    season: "채수 시기(계절)", altitude: "고도(m)", material: "시료 종류", layer: "층위", depth: "깊이(cm)", group1: "집단", group2: "집단2" };
+  const MEAS_COLS = ["d13C_콜라겐", "d15N_콜라겐", "d34S_콜라겐", "d13C_탄산염", "d18O_탄산염_VPDB", "d18O_인산염", "87Sr/86Sr", "d18O", "d2H", "d13C", "d15N",
+    "C:N", "%C", "%N", "콜라겐 수율(%)", "위도", "경도", "비고"];
+  const SUGGEST = [[/성별|sex/i, ["남", "여", "미상"]], [/병리|질병|patholog|health/i, ["있음", "없음"]], [/연령|age/i, ["유소년", "청년", "장년", "노년", "성체", "아성체", "유년"]],
+    [/가축|야생|domestic|wild/i, ["가축", "야생"]], [/탄화|charr/i, ["탄화", "비탄화"]], [/광합성|pathway/i, ["C3", "C4"]], [/수원/i, ["강수", "하천", "지하수", "샘"]],
+    [/계절|season/i, ["봄", "여름", "가을", "겨울"]], [/시대|시기|period/i, ["신석기", "청동기", "초기철기", "원삼국", "삼국", "통일신라", "고려", "조선"]],
+    [/부위|element/i, ["대퇴골", "상완골", "늑골", "하악골", "치아", "종자", "과피"]]];
+  const curType = () => ($("#st-type") && $("#st-type").value) || (stats.prof && stats.prof.sample_type) || stats.forceType || "human";
+
+  function setupStatsEditor() {
+    const card = $("#stats-editor-card");
+    card.innerHTML = `
+      <div class="edhead"><h3 data-i18n="sed_title"></h3><span class="small muted" id="sed-count"></span></div>
+      <p class="small muted" data-i18n="sed_lead"></p>
+      <div class="btnrow edtools">
+        <button type="button" class="btn tiny" id="sed-addrow" data-i18n="ed_add_row"></button>
+        <select id="sed-addel" class="tinysel"></select>
+        <button type="button" class="btn tiny" id="sed-calc-t" aria-expanded="false" data-i18n="sed_calc"></button>
+        <button type="button" class="btn tiny" id="sed-new" data-i18n="ed_new"></button>
+        <button type="button" class="btn tiny" id="sed-xlsx" data-i18n="ed_xlsx"></button>
+        <button type="button" class="btn tiny" id="sed-csv" data-i18n="ed_csv"></button>
+        <button type="button" class="btn tiny" id="sed-restore" hidden><span data-i18n="ed_restore"></span> <span id="sed-restore-n"></span></button>
+      </div>
+      <form id="sed-calc" class="calcf" hidden>
+        <input id="sed-cname" data-i18n-ph="sed_calc_name" value="Δ13C">
+        <span>=</span><select id="sed-ca"></select>
+        <select id="sed-cop"><option value="-">−</option><option value="+">+</option><option value="*">×</option><option value="/">÷</option></select>
+        <select id="sed-cb"></select><input id="sed-cnum" type="number" step="any" style="width:80px" hidden>
+        <button type="submit" class="btn tiny primary" data-i18n="sed_calc_go"></button>
+      </form>
+      <div class="edwrap" id="sed-table"></div>`;
+    applyI18n(card);
+    stats.ed = new WBEditor.TableEditor($("#sed-table"), { t, storageKey: "wb.stats.table", onchange: onStatsEdChange, colTools: statsColTool, onColTool: onStatsColTool,
+      suggest: (c) => (SUGGEST.find(([re]) => re.test(c)) || [null, []])[1] });
+    const saved = stats.ed.saved();
+    stats.ed.setData(STATS_TEMPLATES.human, [], "init");
+    $("#stats-options").innerHTML = `<p class="muted small" data-i18n="sed_need_rows">${esc(t("sed_need_rows"))}</p>`;
+    if (saved && saved.rows.some((r) => r.some((v) => String(v).trim() !== ""))) {
+      const b = $("#sed-restore"); b.hidden = false; $("#sed-restore-n").textContent = `(${saved.rows.length})`;
+      b.addEventListener("click", () => { stats.fresh = true; stats.sheet = ""; stats.forceType = null; stats.ed.setData(saved.cols, saved.rows); b.hidden = true; toast(t("ed_restored")); });
+    }
+    $("#sed-addrow").addEventListener("click", () => { stats.ed.addRow(null, true); const inp = $(`#sed-table tr[data-r="${stats.ed.rows.length - 1}"] input`); if (inp) inp.focus(); });
+    $("#sed-addel").addEventListener("change", (e) => {
+      const v = e.target.value; e.target.value = "";
+      if (!v) return;
+      const name = v === "__custom" ? prompt(t("ed_col_name")) : v;
+      if (name) stats.ed.addCol(name);
+    });
+    $("#sed-calc-t").addEventListener("click", (e) => { const f = $("#sed-calc"); f.hidden = !f.hidden; e.target.setAttribute("aria-expanded", String(!f.hidden)); fillCalc(); });
+    $("#sed-cb").addEventListener("change", (e) => { $("#sed-cnum").hidden = e.target.value !== "__num"; });
+    $("#sed-calc").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = $("#sed-cname").value.trim(), a = $("#sed-ca").value, b = $("#sed-cb").value, op = $("#sed-cop").value;
+      if (!name || !a) return;
+      const num = (x) => { const v = parseFloat(String(x).replace(",", "")); return Number.isFinite(v) ? v : NaN; };
+      const vals = stats.ed.rows.map((r, i) => {
+        const x = num(stats.ed.get(i, a)), y = b === "__num" ? num($("#sed-cnum").value) : num(stats.ed.get(i, b));
+        const z = op === "-" ? x - y : op === "+" ? x + y : op === "*" ? x * y : y === 0 ? NaN : x / y;
+        return Number.isFinite(z) ? String(+z.toFixed(4)) : "";
+      });
+      stats.pendingVar = name; stats.ed.setColumn(name, vals); toast(t("sed_calc_done"));
+    });
+    $("#sed-new").addEventListener("click", () => {
+      if (stats.ed.nonEmptyCount() && !confirm(t("ed_confirm_new"))) return;
+      const ty = curType(); stats.forceType = ty; stats.sheet = ""; stats.fresh = false;
+      stats.ed.setData(STATS_TEMPLATES[ty] || STATS_TEMPLATES.other, [STATS_TEMPLATES[ty].map(() => "")]);
+    });
+    $("#sed-xlsx").addEventListener("click", () => exportEditor(stats.ed, "statistics_data", "xlsx"));
+    $("#sed-csv").addEventListener("click", () => exportEditor(stats.ed, "statistics_data", "csv"));
+    $("#stats-options").addEventListener("change", () => stats.ed.refreshColTools());
+    fillElementMenu();
+  }
+  function exportEditor(ed, base, kind) {
+    if (kind === "xlsx") {
+      const aoa = [ed.cols].concat(ed.rows.map((r) => r.map((v) => (/^\s*[-+]?(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : v))));
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "데이터"); XLSX.writeFile(wb, `${base}.xlsx`);
+    } else {
+      const q = (v) => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
+      download(`${base}.csv`, "﻿" + [ed.cols].concat(ed.rows).map((r) => r.map(q).join(",")).join("\n"), "text/csv");
+    }
+  }
+  function fillElementMenu() {
+    const sel = $("#sed-addel"); if (!sel || !stats.ed) return;
+    const have = new Set(stats.ed.cols);
+    const ty = curType();
+    const roles = (stats.prof && stats.prof.sample_type === ty ? stats.prof.roles : null) || [];
+    const mapped = new Set(Object.entries((stats.prof && stats.prof.mapping) || {}).filter(([, c]) => c && have.has(c)).map(([k]) => k));
+    const roleOpts = (roles.length ? roles.map((r) => [r.key, r.label]) : Object.keys(ROLE_COL).map((k) => [k, ROLE_COL[k]]))
+      .filter(([k]) => !mapped.has(k) && ROLE_COL[k] && !have.has(ROLE_COL[k]));
+    sel.innerHTML = `${opt("", t("sed_add_el"), true)}<optgroup label="${esc(t("sed_roles_grp"))}">${roleOpts.map(([k, l]) => opt(ROLE_COL[k], `${l} → ${ROLE_COL[k]}`)).join("")}</optgroup>
+      <optgroup label="${esc(t("sed_meas_grp"))}">${MEAS_COLS.filter((c) => !have.has(c)).map((c) => opt(c, c)).join("")}</optgroup>${opt("__custom", t("sed_custom"))}`;
+  }
+  function fillCalc() {
+    const cols = stats.ed.cols.map((c) => [c, c]);
+    $("#sed-ca").innerHTML = cols.map(([v, l]) => opt(v, l, /탄산염|carb/i.test(v))).join("");
+    $("#sed-cb").innerHTML = cols.map(([v, l]) => opt(v, l, /13C.*콜라겐|13C.*coll/i.test(v))).join("") + opt("__num", t("sed_num"));
+    $("#sed-cnum").hidden = $("#sed-cb").value !== "__num";
+  }
+  function statsColTool(j, c) {
+    const P = stats.prof; if (!P) return "";
+    let cur = "";
+    for (const r of P.roles) { const e = document.getElementById("st-role-" + r.key); if (e && e.value === c) { cur = r.key; break; } }
+    if (!cur && $$('#stats-options input[name="var"]').some((i) => i.value === c && i.checked)) cur = "var";
+    return `<select data-tool="${j}" class="roletool" aria-label="${esc(c)}">${opt("", t("role_none"), !cur)}${opt("var", t("role_var"), cur === "var")}${P.roles.map((r) => opt(r.key, r.label, cur === r.key)).join("")}</select>`;
+  }
+  function onStatsColTool(j, val) {
+    const c = stats.ed.cols[j], P = stats.prof; if (!P || !$("#st-type")) return;
+    $$('#stats-options input[name="var"]').forEach((i) => { if (i.value === c) i.checked = false; });
+    P.roles.forEach((r) => { const e = document.getElementById("st-role-" + r.key); if (e && e.value === c) e.value = ""; });
+    if (val === "var") {
+      const box = $$('#stats-options input[name="var"]').find((i) => i.value === c);
+      if (box) box.checked = true; else toast(t("sed_not_num"));
+    } else if (val) {
+      const e = document.getElementById("st-role-" + val);
+      if (e) { if (![...e.options].some((o) => o.value === c)) e.insertAdjacentHTML("beforeend", opt(c, c)); e.value = c; }
+    }
+    buildStatsForm(P, statsState());
+  }
+  function sigOf(ed) {
+    const recs = ed.records(), nums = numericCols(recs), cats = categoricalCols(recs, nums);
+    return JSON.stringify([ed.cols, nums, cats.map((c) => [c, [...new Set(recs.map((r) => String(r[c]).trim()))].slice(0, 80)])]);
+  }
+  function onStatsEdChange(kind) {
+    $("#sed-count").textContent = t("ed_rows", { n: stats.ed.nonEmptyCount() });
+    if (kind === "init") return;
+    const sig = sigOf(stats.ed);
+    if (kind !== "structure" && sig === stats.sig) return;
+    stats.sig = sig;
+    clearTimeout(stats.profTimer);
+    stats.profTimer = setTimeout(() => profileStats(stats.fresh ? null : (stats.forceType || ($("#st-type") ? $("#st-type").value : null)), !stats.fresh), kind === "structure" ? 50 : 500);
+  }
+
+  async function profileStats(sampleType, keep) {
+    const rows = stats.ed.records();
+    if (!rows.length) {
+      $("#stats-options").innerHTML = `<p class="muted small">${esc(t("sed_need_rows"))}</p>`; $("#stats-rec").innerHTML = ""; stats.prof = null;
+      stats.ed.refreshColTools(); fillElementMenu(); return;
+    }
+    const S = keep && stats.prof && $("#st-type") ? statsState() : null;
+    const prevCols = stats.prevCols || [];
+    if (!S) { $("#stats-options").innerHTML = `<p class="muted small">${esc(t("profiling"))}</p>`; $("#stats-rec").innerHTML = ""; }
     try {
-      const P = await PY.run("profile", { records: rows, opts: { sheet: stats.loader.sheet || "", sample_type: sampleType || null, lang: LANG.cur } });
-      stats.prof = P; buildStatsForm(P, null);
+      const P = await PY.run("profile", { records: rows, opts: { sheet: stats.fresh ? (stats.sheet || "") : "", sample_type: sampleType || null, lang: LANG.cur } });
+      stats.prof = P; stats.fresh = false; stats.prevCols = stats.ed.cols.slice();
+      if (S && S.sample_type === P.sample_type) {
+        const cols = new Set(stats.ed.cols);
+        P.roles.forEach((r) => { if (!(S.mapping[r.key] && cols.has(S.mapping[r.key]))) S.mapping[r.key] = prevCols.includes(P.mapping[r.key]) ? S.mapping[r.key] || null : P.mapping[r.key]; });
+        S.vars = S.vars.filter((v) => cols.has(v)).concat(P.preset.vars.filter((v) => !prevCols.includes(v) && !S.vars.includes(v)));
+        if (stats.pendingVar && cols.has(stats.pendingVar) && !S.vars.includes(stats.pendingVar)) S.vars.push(stats.pendingVar);
+        stats.pendingVar = null;
+        buildStatsForm(P, S);
+      } else buildStatsForm(P, null);
     } catch (e) { $("#stats-options").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+    fillElementMenu();
   }
 
   function renderRec(P) {
@@ -251,10 +439,11 @@
         <div class="indent">${sel("st-c34-col", nums.map((c) => [c, c]), pr.c3c4 || "", t("choose"))}</div></details>
       <label>${esc(t("alpha"))}</label>${sel("st-alpha", [["0.05", "0.05"], ["0.01", "0.01"], ["0.1", "0.10"]], String(pr.alpha || "0.05"))}`;
     const root = $("#stats-options");
-    $("#st-type").addEventListener("change", (e) => profileStats(e.target.value));
+    $("#st-type").addEventListener("change", (e) => { stats.forceType = e.target.value; profileStats(e.target.value, false); });
     $$('[id^="st-role-"]', root).forEach((s) => s.addEventListener("change", () => buildStatsForm(P, statsState())));
     $$('[id^="st-fcol-"]', root).forEach((s) => s.addEventListener("change", () => buildStatsForm(P, statsState())));
     renderRec(P);
+    if (stats.ed) { stats.ed.refreshColTools(); fillElementMenu(); }
   }
 
   function statsState() {
@@ -278,8 +467,27 @@
     };
   }
 
+  function statsMeta(res) {
+    const S = stats.lastState || {}, P = stats.prof || { roles: [], recommendations: [], sample_types: [] };
+    const rl = (k) => (P.roles.find((r) => r.key === k) || {}).label || k;
+    const on = (b) => (b ? LL("예", "yes") : LL("아니오", "no"));
+    return {
+      title: LL("통계 분석 보고서", "Statistical analysis report") + ` — ${(P.sample_types.find((x) => x.key === S.sample_type) || {}).label || ""}`,
+      file: stats.loader.data && stats.sheet ? `${stats.loader.data.name} · ${stats.sheet}` : LL("직접 입력·편집한 표", "table entered or edited by hand"), n: res.n,
+      settings: [[LL("시료 성격", "Sample type"), (P.sample_types.find((x) => x.key === S.sample_type) || {}).label || ""],
+        [LL("분석 변수", "Variables"), (S.vars || []).join(", ")],
+        [LL("조건 열", "Condition columns"), P.roles.filter((r) => S.mapping && S.mapping[r.key]).map((r) => `${r.label}=${S.mapping[r.key]}`).join(", ")],
+        [LL("비교한 조건", "Compared by"), (S.factors || []).map(rl).join(", ") || "–"], [LL("이원분산분석", "Two-way ANOVA"), S.twoway ? S.twoway.map(rl).join(" × ") : "–"],
+        [LL("교차표", "Cross-tabulation"), S.chi ? S.chi.map(rl).join(" × ") : "–"], [LL("연속 조건 회귀", "Regression on"), S.regress ? rl(S.regress) : "–"],
+        [LL("상관", "Correlation"), S.corr ? S.corr_method : "–"], ["PCA", on(S.pca)], [LL("동위원소 니치(SEAc)", "Isotopic niche (SEAc)"), on(S.niche)],
+        [LL("품질 기준", "Quality criterion"), S.qc ? `${S.qc.col} ${S.qc.min}–${S.qc.max}` : "–"],
+        [LL("행 필터", "Row filters"), (S.filters || []).filter((f) => f.values.length).map((f) => `${f.col} ∈ {${f.values.join(", ")}}`).join("; ") || "–"],
+        [LL("유의수준", "Significance level"), `α = ${S.alpha}`]],
+      recommendations: P.recommendations, dataAoa: [stats.ed.cols].concat(stats.ed.rows),
+    };
+  }
   async function runStats() {
-    const rows = stats.loader.rows(); const box = $("#stats-out");
+    const rows = stats.ed.records(); const box = $("#stats-out");
     if (!rows.length || !stats.prof) { toast(t("err_need_data")); return; }
     const S = statsState();
     if (!S.vars.length) { toast(t("err_need_vars")); return; }
@@ -288,7 +496,7 @@
     const t0 = performance.now();
     try {
       const res = await PY.run("stats", { records: rows, opts });
-      stats.last = res; renderResults(box, res, "stats");
+      stats.last = res; stats.lastState = S; renderResults(box, res, "stats", statsMeta);
       toast(t("done_in", { s: ((performance.now() - t0) / 1000).toFixed(1) }));
     } catch (e) { showError(box, e); } finally { btn.disabled = false; btn.textContent = t("run"); }
   }
@@ -376,7 +584,9 @@
     try {
       const bm = await basemapJson(); if (bm) opts.basemap = bm;
       const res = await PY.run("isoscape", { records: rows, opts });
-      iso.last = res; iso.cmap = opts.cmap; iso.valueCol = opts.value; iso.method = opts.method; renderResults(box, res, "iso"); drawIsoMap(res);
+      iso.last = res; iso.cmap = opts.cmap; iso.valueCol = opts.value; iso.method = opts.method;
+      iso.lastOpts = Object.assign({}, opts, { basemap: undefined, subset: sc ? `${sc} = ${$("#is-sval").value}` : "" });
+      renderResults(box, res, "iso", isoMeta); drawIsoMap(res);
       toast(t("done_in", { s: ((performance.now() - t0) / 1000).toFixed(1) }));
     } catch (e) { showError(box, e); } finally { btn.disabled = false; btn.textContent = t("run"); }
   }
@@ -613,10 +823,12 @@
     map.fitBounds(g.bounds, { padding: [10, 10] });
     setTimeout(() => map.invalidateSize(), 50);
     // downloads
-    const base = ((iso.valueCol || "isoscape") + "_" + (iso.method || "")).replace(/[^\w.-]+/g, "_").replace(/_+$/, "");
+    const base = isoBase(res);
     const dl = $("#map-downloads");
     dl.innerHTML = `<button class="btn tiny" data-d="asc" data-i18n="dl_asc"></button>${res.data.asc_se ? `<button class="btn tiny" data-d="ascse" data-i18n="dl_asc_se"></button>` : ""}<button class="btn tiny" data-d="prj" data-i18n="dl_prj"></button><button class="btn tiny" data-d="pts" data-i18n="dl_points"></button><button class="btn tiny" data-d="kml" data-i18n="dl_kml"></button><button class="btn tiny" data-d="gj" data-i18n="dl_geojson"></button>`;
     applyI18n(dl);
+    const files = isoFiles(res);
+    const byKey = { asc: 0, ascse: 1, prj: 2, pts: 3, kml: 4, gj: 5 };
     const pts = res.data.points;
     const act = {
       asc: () => download(`${base}_pred.asc`, res.data.asc, "text/plain"),
@@ -627,6 +839,30 @@
       gj: () => download(`${base}_points.geojson`, JSON.stringify({ type: "FeatureCollection", features: pts.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { value: p.v, loo_residual: p.res } })) }), "application/geo+json"),
     };
     $$("[data-d]", dl).forEach((b) => b.addEventListener("click", act[b.dataset.d]));
+  }
+  function isoBase(res) { return ((iso.valueCol || "isoscape") + "_" + (iso.method || "")).replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/_+$/, ""); }
+  function isoFiles(res) {
+    const base = isoBase(res), pts = res.data.points, label = res.data.label;
+    const f = [{ name: `map/${base}_pred.asc`, data: res.data.asc }, { name: `map/${base}_pred.prj`, data: res.data.prj }];
+    if (res.data.asc_se) f.push({ name: `map/${base}_se.asc`, data: res.data.asc_se }, { name: `map/${base}_se.prj`, data: res.data.prj });
+    f.push({ name: `map/${base}_points.csv`, data: "\ufefflat,lon,value,loo_residual\n" + pts.map((p) => [p.lat, p.lon, p.v, p.res].join(",")).join("\n") });
+    f.push({ name: `map/${base}_points.kml`, data: toKml(pts, label) });
+    f.push({ name: `map/${base}_points.geojson`, data: JSON.stringify({ type: "FeatureCollection", features: pts.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { value: p.v, loo_residual: p.res } })) }) });
+    return f;
+  }
+  const LL = (ko, en) => (LANG.cur === "en" ? en : ko);
+  function isoMeta(res) {
+    const o = iso.lastOpts || {};
+    const sel = (id) => { const e = $(id); return e && e.selectedOptions && e.selectedOptions[0] ? e.selectedOptions[0].textContent : ""; };
+    return {
+      title: LL("아이소스케이프 분석 보고서", "Isoscape analysis report") + ` — ${res.data.label}`,
+      file: iso.loader.data ? `${iso.loader.data.name} · ${iso.loader.sheet}` : LL("직접 입력한 표", "table entered by hand"), n: res.data.points.length,
+      settings: [[LL("값 열", "Value column"), o.value], [LL("동위원소·재료", "Isotope and material"), res.data.label],
+        [LL("좌표", "Coordinates"), o.gps ? `GPS: ${o.gps}` : `${o.lat}, ${o.lon}`], [LL("부분집합", "Subset"), o.subset || "–"],
+        [LL("보간 방법", "Method"), sel("#is-method")], [LL("변이도 모형", "Variogram model"), sel("#is-model")], [LL("마스크", "Mask"), sel("#is-mask")],
+        [LL("격자 열 수", "Grid columns"), o.ncols], [LL("순열 횟수", "Permutations"), o.perms]],
+      dataAoa: [iso.ed.cols].concat(iso.ed.rows), extraFiles: isoFiles(res),
+    };
   }
   function toKml(pts, label) {
     const x = (s) => String(s).replace(/[<&>]/g, (c) => ({ "<": "&lt;", "&": "&amp;", ">": "&gt;" }[c]));
@@ -668,7 +904,8 @@
     LANG.cur = l; store.set("wb.lang", l);
     $$(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
     applyI18n();
-    if (stats.prof && stats.loader.rows().length) { const S = statsState(); PY.run("profile", { records: stats.loader.rows(), opts: { sheet: stats.loader.sheet || "", sample_type: S.sample_type, lang: l } }).then((P) => { stats.prof = P; buildStatsForm(P, S); }).catch(() => {}); }
+    if (stats.ed) { stats.ed.render(); $("#sed-count").textContent = t("ed_rows", { n: stats.ed.nonEmptyCount() }); fillElementMenu(); }
+    if (stats.prof && stats.ed.records().length) { const S = statsState(); PY.run("profile", { records: stats.ed.records(), opts: { sample_type: S.sample_type, lang: l } }).then((P) => { stats.prof = P; buildStatsForm(P, S); }).catch(() => {}); }
     if (iso.ed) { iso.ed.render(); rebuildIsoForm(); setPicking(!!iso.picking); $("#ed-count").textContent = t("ed_rows", { n: iso.ed.nonEmptyCount() }); }
     if (loadRegistry.done) loadRegistry();
     PY.set(PY.state);
@@ -679,7 +916,11 @@
     $$(".tabs button").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.tab; }));
     window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
     stats.loader = new Loader($("#stats-loader"), { example: "examples/stats_example.xlsx" });
-    stats.loader.onchange = () => profileStats(null);
+    setupStatsEditor();
+    stats.loader.onchange = (rows) => {
+      const cols = []; rows.forEach((r) => Object.keys(r).forEach((c) => { if (!cols.includes(c)) cols.push(c); }));
+      stats.fresh = true; stats.sheet = stats.loader.sheet; stats.forceType = null; stats.ed.setData(cols, rows);
+    };
     iso.loader = new Loader($("#iso-loader"), { example: "examples/isoscape_example.xlsx" });
     setupEditor();
     iso.loader.onchange = (rows) => { const cols = []; rows.forEach((r) => Object.keys(r).forEach((c) => { if (!cols.includes(c)) cols.push(c); })); iso.ed.setData(cols, rows); };

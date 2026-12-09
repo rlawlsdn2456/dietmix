@@ -13,6 +13,7 @@ dietmix is an independent implementation. It contains no MixSIAR, JAGS or R code
 
 - **Pyodide** 0.27.7 (MPL-2.0), with NumPy (BSD-3), SciPy (BSD-3), pandas (BSD-3) and Matplotlib (PSF-based Matplotlib licence), is loaded from cdn.jsdelivr.net at run time. It is not bundled.
 - **Leaflet** 1.9.4 (BSD-2-Clause) is loaded from cdnjs.
+- **JSZip** 3.10.1 (MIT or GPL-3.0, used under MIT) is loaded from cdnjs when a Word report or ZIP is made.
 - **NanumGothic** (`workbench/fonts/NanumGothic-Regular.ttf`, © NAVER Corporation) is bundled under the SIL Open Font License 1.1; see `workbench/fonts/OFL.txt`.
 - **Map tiles.** © OpenStreetMap contributors (ODbL); OpenTopoMap (CC-BY-SA); VWorld (국토교통부) only when the user enters their own API key; Esri World Imagery (© Esri, Maxar, Earthstar Geographics) as a satellite view. Place search uses the OpenStreetMap Nominatim service (data © OpenStreetMap contributors, ODbL) on request only. Tiles are requested by the user's browser and are not redistributed.
 - **Example data.** `workbench/examples/stats_example.xlsx` and `workbench/registry/data/neasia_human_collagen_c_n.csv` are values from the publications cited in each row. `isoscape_example.xlsx` and `synthetic_d18o_korea.csv` are synthetic (CC0).

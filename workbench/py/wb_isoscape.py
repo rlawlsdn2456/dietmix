@@ -525,10 +525,12 @@ def run(records: List[dict], opts: dict) -> dict:
         label, dec = pretty_var(vcol), 3
         unit = "‰" if "‰" in label else ""
     conv = opts.get("convert") or ""
+    conv_cite = None
     if conv in CONVERSIONS:
         ko_l, en_l, fn, cite = CONVERSIONS[conv]
         val = fn(val)
         label = en_l if lang == "en" else ko_l
+        conv_cite = cite
         notes.append(tr(lang, f"변환: {cite}", f"Converted: {cite}"))
     if iso_key in ISO_NOTES:
         notes.append(ISO_NOTES[iso_key][1 if lang == "en" else 0])
@@ -737,7 +739,15 @@ def run(records: List[dict], opts: dict) -> dict:
 
     asc = to_ascii_grid(pred, lo0, la1 - nrows * cell, cell)
     asc_se = to_ascii_grid(se, lo0, la1 - nrows * cell, cell) if method != "idw" else None
-    return {"tables": tables, "figures": figures, "notes": notes,
+    import wb_report
+    best_alt = min(comp, key=lambda r: r[3] if r[3] is not None and np.isfinite(r[3]) else np.inf)[0] if comp else None
+    summary = wb_report.iso_summary({
+        "n": n, "label": label, "method": method, "method_name": method_name, "conversion": conv_cite, "idw_power": opts.get("idw_power", 2),
+        "perms": perms, "grid": f"{ncols} × {nrows}, {cell:.4f}°", "mask": {"hull": tr(lang, f"자료 범위(볼록껍질) + {opts.get('buffer_km', 50)} km", f"data hull + {opts.get('buffer_km', 50)} km"),
+                                                                  "land": tr(lang, "육지", "land"), "none": tr(lang, "없음", "none")}.get(mask_mode, mask_mode),
+        "moran_i": I, "moran_p": pI, "trend_r2": r2, "trend_p": p_tr, "vg": best_vg if method != "idw" else None, "cv": cvm, "best_alt": best_alt,
+        "range_km": (float(np.nanmin(pred)), float(np.nanmax(pred)))}, lang)
+    return {"tables": tables, "figures": figures, "notes": notes, "summary": summary,
             "data": {"grid": {"bounds": [[float(la1 - nrows * cell), float(lo0)], [float(la1), float(lo1)]],
                               "nrows": nrows, "ncols": ncols, "pred": _fl(pred), "se": _fl(se) if method != "idw" else None,
                               "vmin": float(np.nanmin(pred)), "vmax": float(np.nanmax(pred))},

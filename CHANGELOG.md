@@ -1,5 +1,23 @@
 # Changelog
 
+## Workbench 0.4.0 (2026-12-09)
+
+- **Data table in the Statistics tab.** Loaded Excel data appear in an editable table and the analysis uses this table; edits re-run the profile and recommendations and keep the current choices.
+  - Each column has a role selector (analysis variable or a condition such as period, sex, species) that stays in sync with the options panel.
+  - "Add element" adds condition or measurement columns suited to the sample type.
+  - "Calculated column" makes a column from two columns or a column and a number (+ − × ÷); the new column is selected as a variable.
+  - Common values (sex, pathology, age class, period, …) are offered as suggestions while typing.
+  - "New empty table" uses a template for the current sample type.
+- **Summaries.** Every analysis returns a methods paragraph and a list of main results (Korean or English) built from the result tables (`wb_report.py`).
+  - Methods: tests, effect sizes, post hoc tests, α, software.
+  - Results: statistics, df, p, effect sizes, significant pairs.
+  - The summary is shown at the top of the results and can be copied.
+- **Reports and downloads.**
+  - Word report (.docx, A4, figures and tables), standalone HTML report, print / save as PDF.
+  - A ZIP of everything: reports, summary text, results workbook with a summary sheet, input data, figures as SVG and 300-dpi PNG, and for isoscapes the grid, point, KML and GeoJSON files.
+  - JSZip 3.10.1 is loaded from cdnjs only when a Word report or ZIP is requested.
+- Isoscape download file names keep Korean characters.
+
 ## Workbench 0.3.0 (2026-12-09)
 
 - **Data table in the Isoscape tab.** Loaded Excel data appear in an editable table, and the analysis uses this table, so data can also be entered without Excel.

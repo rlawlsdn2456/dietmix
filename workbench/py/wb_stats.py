@@ -532,6 +532,7 @@ def run(records: List[dict], opts: dict) -> dict:
             df = df[df[c].astype(str).str.strip().isin(vals)]
             notes.append(T(f"행 필터 {c} ∈ {{{', '.join(vals)}}}: {before} → {len(df)}행", f"Row filter {c} ∈ {{{', '.join(vals)}}}: {before} → {len(df)} rows"))
     qc = opts.get("qc")
+    qc_info, n_bad, lo, hi = False, 0, None, None
     if qc and qc.get("col") in df.columns:
         cn = numeric(df[qc["col"]])
         lo, hi = float(qc.get("min", 2.9)), float(qc.get("max", 3.6))
@@ -542,6 +543,7 @@ def run(records: List[dict], opts: dict) -> dict:
             tables["qc"] = table(T(f"품질 기준({qc['col']} {lo}–{hi})으로 제외한 시료", f"Samples excluded by quality criterion ({qc['col']} {lo}–{hi})"),
                                  ex[[c for c in [idc, qc["col"]] + [v for v in opts.get("vars", []) if v in df.columns] if c]].reset_index(drop=True),
                                  T("콜라겐 C:N 2.9–3.6을 벗어나면 오염·속성변질 가능성이 있습니다(DeNiro 1985).", "Collagen with C:N outside 2.9–3.6 may be contaminated or altered (DeNiro 1985)."))
+        qc_info, n_bad = True, int(bad.sum())
         notes.append(T(f"C:N 기준 {lo}–{hi}: {int(bad.sum())}점 제외, {int((~bad).sum())}점 사용 (C:N 결측 {int(cn.isna().sum())}점 포함)",
                        f"C:N {lo}–{hi}: {int(bad.sum())} excluded, {int((~bad).sum())} kept (including {int(cn.isna().sum())} without C:N)"))
         df = df[~bad]
@@ -854,4 +856,16 @@ def run(records: List[dict], opts: dict) -> dict:
             figures[f"box_{i}"] = fig_out(f"stats_box_{i}", T(f"상자그림: {flab}별", f"Box plots by {flab}"), fig_box(df, vars_, fc, lang, flab))
     else:
         figures["box"] = fig_out("stats_box", T("상자그림과 개별 시료", "Box plots with samples"), fig_box(df, vars_, None, lang))
-    return {"tables": tables, "figures": figures, "notes": notes, "n": int(len(df))}
+    import wb_report
+    try:
+        from wb_profile import SAMPLE_TYPES
+        stype_label = SAMPLE_TYPES.get(stype, ("", ""))[1 if lang == "en" else 0]
+    except Exception:
+        stype_label = ""
+    ctx = {"n": int(len(df)), "stype_label": stype_label, "alpha": alpha,
+           "filters": [f"{f.get('col')} ∈ {{{', '.join(map(str, f.get('values') or []))}}}" for f in (opts.get("filters") or []) if f.get("col") and f.get("values")],
+           "qc": (lo, hi, n_bad) if qc_info else None, "factors": [fl for fl, _ in factors] if "tests" in tables else [],
+           "twoway": [rlabel(r) for r in tw] if "twoway" in tables else None, "chi": [rlabel(r) for r in ch] if "chi_tab" in tables else None,
+           "regress": (rlabel(rg) if rg in roles else rg) if "regress" in tables else None,
+           "corr_method": "Spearman" if (opts.get("corr_method") == "spearman") else "Pearson"}
+    return {"tables": tables, "figures": figures, "notes": notes, "n": int(len(df)), "summary": wb_report.stats_summary(tables, ctx, lang)}

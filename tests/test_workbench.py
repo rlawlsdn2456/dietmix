@@ -143,6 +143,12 @@ class ExtendedStatsTests(unittest.TestCase):
                 self.assertIn("lmwl", r["tables"])
             if stype == "plant":
                 self.assertIn("c3c4", r["tables"])
+            sm = r["summary"]
+            self.assertTrue(sm["methods"].startswith("분석 자료는"))
+            self.assertTrue(sm["findings"])
+            if stype == "human":
+                self.assertTrue(any("시대별 차이" in f for f in sm["findings"]))
+                self.assertIn("이원분산분석", sm["methods"])
 
 
 class IsoscapeTests(unittest.TestCase):
@@ -162,6 +168,8 @@ class IsoscapeTests(unittest.TestCase):
         r = wb_isoscape.run(carb, {"gps": "GPS", "value": "d18O_탄산염_VPDB", "isotope": "auto", "convert": "carb_dw",
                                    "method": "ok", "perms": 49, "ncols": 40, "lang": "ko"})
         self.assertEqual(r["data"]["isotope"], "d18O_carb")
+        self.assertIn("Chenery", r["summary"]["methods"])
+        self.assertTrue(any("Moran" in f for f in r["summary"]["findings"]))
         self.assertIn("음용수", r["data"]["label"])
         x = np.array([p["v"] for p in r["data"]["points"]])
         self.assertTrue(np.all((x > -20) & (x < 0)))
