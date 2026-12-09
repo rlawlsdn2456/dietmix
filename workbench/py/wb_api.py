@@ -6,7 +6,7 @@ import traceback
 
 import wb_common
 
-VERSION = "0.2.0"
+VERSION = "0.5.0"
 
 
 def _san(o):
@@ -20,7 +20,7 @@ def _san(o):
     return wb_common.clean(o)
 
 
-def call(name: str, payload: str) -> str:
+def call(name: str, payload: str, bufs=None) -> str:
     try:
         args = json.loads(payload) if payload else {}
         if name == "stats":
@@ -35,6 +35,9 @@ def call(name: str, payload: str) -> str:
             wb_common.close_all("iso_")
             out = wb_isoscape.run(args["records"], args.get("opts", {}))
             out["data"]["prj"] = wb_isoscape.PRJ_WGS84
+        elif name == "gis":
+            import wb_gis
+            out = wb_gis.run(args.get("op", ""), args, bufs)
         elif name == "export_figure":
             out = {"b64": wb_common.export_figure(args["key"], args.get("fmt", "png"), int(args.get("dpi", 300)))}
         elif name == "version":

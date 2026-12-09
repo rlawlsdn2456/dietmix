@@ -173,3 +173,57 @@ table.ed tr.tools th { top: 29px; background: var(--surface); padding: 2px 3px; 
 .tinysel { font-size: 12.5px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); max-width: 210px; }
 .calcf { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; padding: 6px 8px; background: var(--surface2); border-radius: 8px; font-size: 13px; }
 .calcf input, .calcf select { font-size: 13px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--ink); max-width: 170px; }
+/* GIS tab */
+.gispanel details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: var(--surface); }
+.gispanel details.acc > summary { cursor: pointer; padding: 8px 10px; font-weight: 600; font-size: 13.5px; }
+.gispanel details.acc > .form { padding: 0 10px 10px; }
+.gispanel hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+.gispanel textarea { width: 100%; box-sizing: border-box; font: 11px/1.4 ui-monospace, monospace; }
+.srclist li { margin: 6px 0; }
+.gismap { position: relative; display: grid; grid-template-columns: 1fr 250px; gap: 8px; }
+#gmap { height: 560px; border-radius: 10px; border: 1px solid var(--line); }
+#gmap.picking, #gmap.picking .leaflet-interactive { cursor: crosshair; }
+.layerpanel { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 6px 8px; font-size: 12.5px; max-height: 560px; overflow: auto; }
+.lphead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; align-items: center; margin-bottom: 4px; }
+.lphead select { font-size: 12px; }
+.lplist { list-style: none; margin: 0; padding: 0; }
+.lplist li { border-top: 1px solid var(--line); padding: 5px 0; }
+.lprow { display: flex; align-items: center; gap: 3px; }
+.lpname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lplist input[type=range] { width: 100%; height: 14px; }
+.lplist .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 2px; }
+.lplist .x:hover:not([disabled]) { color: var(--ink); }
+.lplist .x[disabled] { opacity: 0.3; }
+.lplegend .lgbar { height: 9px; border-radius: 3px; border: 1px solid var(--line); }
+.lplegend .lgends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.lplegend .lgitem { font-size: 11.5px; display: flex; align-items: center; gap: 5px; }
+.lplegend .lgitem i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #1a1b1d; }
+.stylef { display: grid; gap: 4px; margin-top: 4px; padding: 6px; background: var(--surface2); border-radius: 8px; }
+.stylef label { font-size: 12px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.stylef .checks { max-height: 120px; overflow: auto; }
+.pieicon { background: none; border: 0; }
+.maplabel { background: rgba(255,255,255,0.85); border: 0; box-shadow: none; padding: 0 3px; font-size: 11px; color: #1a1b1d; }
+.maplabel::before { display: none; }
+.gisres { margin-bottom: 18px; }
+.gisres > h2 { font-size: 17px; margin: 18px 0 8px; }
+@media (max-width: 900px) { .gismap { grid-template-columns: 1fr; } #gmap { height: 420px; } }
+/* layout composer */
+#layout-view { position: relative; }
+.lyhead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; font-size: 13px; }
+.lysep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.lybody { display: grid; grid-template-columns: 270px 1fr; gap: 10px; }
+.lyprops { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; align-self: start; position: sticky; top: 112px; max-height: calc(100vh - 130px); overflow: auto; }
+.lyprops label { display: block; margin: 5px 0; font-size: 12.5px; }
+.lyprops input, .lyprops select, .lyprops textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--ink); }
+.lyprops label.inline input { width: auto; }
+.lyprops .row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.lycanvas { background: #8a8880; border-radius: 10px; padding: 15px; overflow: auto; min-height: 400px; }
+.lypage { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.35); }
+#ly-svg, #ly-overlay { position: absolute; inset: 0; }
+#ly-svg svg { display: block; }
+.lyitem { position: absolute; border: 1px dashed transparent; cursor: move; box-sizing: border-box; }
+.lyitem:hover { border-color: rgba(42,120,214,.6); }
+.lyitem.sel { border: 1.5px solid #2a78d6; }
+.lyitem .lyh { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; background: #2a78d6; border-radius: 2px; cursor: nwse-resize; display: none; }
+.lyitem.sel .lyh { display: block; }
+@media (max-width: 900px) { .lybody { grid-template-columns: 1fr; } .lyprops { position: static; max-height: none; } }

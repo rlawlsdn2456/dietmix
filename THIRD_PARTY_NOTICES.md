@@ -17,4 +17,16 @@ dietmix is an independent implementation. It contains no MixSIAR, JAGS or R code
 - **NanumGothic** (`workbench/fonts/NanumGothic-Regular.ttf`, © NAVER Corporation) is bundled under the SIL Open Font License 1.1; see `workbench/fonts/OFL.txt`.
 - **Map tiles.** © OpenStreetMap contributors (ODbL); OpenTopoMap (CC-BY-SA); VWorld (국토교통부) only when the user enters their own API key; Esri World Imagery (© Esri, Maxar, Earthstar Geographics) as a satellite view. Place search uses the OpenStreetMap Nominatim service (data © OpenStreetMap contributors, ODbL) on request only. Tiles are requested by the user's browser and are not redistributed.
 - **Example data.** `workbench/examples/stats_example.xlsx` and `workbench/registry/data/neasia_human_collagen_c_n.csv` are values from the publications cited in each row. `isoscape_example.xlsx` and `synthetic_d18o_korea.csv` are synthetic (CC0).
+- **GIS tab.**
+  - **Libraries loaded on demand.** geotiff.js 2.1.3 (MIT) from jsDelivr reads GeoTIFFs. jsPDF 2.5.1 (MIT) from cdnjs makes layout PDFs. scikit-learn (BSD-3) and pyproj (MIT, with PROJ data) come from the Pyodide distribution.
+  - **Elevation.** "Get the DEM for this view" uses the Terrain Tiles on AWS Open Data (Mapzen/Tilezen). Their sources include SRTM (NASA, public domain), GMTED2010 (USGS), ETOPO1 (NOAA) and others; see https://github.com/tilezen/joerd/blob/master/docs/attribution.md.
+  - **Place search.** OpenStreetMap Nominatim (data © OpenStreetMap contributors, ODbL); a request is sent only when the user searches.
+  - **Other data sources.** NGII, NASA Earthdata, Google Earth Engine and PaleoClim are only linked; their data are downloaded by the user under their own terms.
+  - **Methods.** The methods are implemented from the published descriptions:
+    - Horn 1981; Weiss 2001; Riley et al. 1999; Tobler 1993
+    - Clark & Evans 1954; Ripley 1976; Getis & Ord 1992
+    - Fithian & Hastie 2013; Phillips et al. 2017
+    - Shennan et al. 2013; Timpson et al. 2014; Crema & Bevan 2021
+    - No code from QGIS plugins, elapid, maxnet or rcarbon is included.
+- **Example data.** `workbench/examples/gis_example.xlsx` is synthetic (CC0).
 

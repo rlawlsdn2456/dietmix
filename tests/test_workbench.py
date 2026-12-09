@@ -251,3 +251,120 @@ class IsoscapeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GISTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import wb_gis
+        cls.G = wb_gis
+
+    def plane(self, key="plane"):
+        z = np.tile(np.linspace(200, 0, 120), (100, 1)).astype(np.float32)  # falls to the east
+        return self.G.add_raster(key, z, 35.0, 128.0, 35.1, 128.12, "plane", "m", "dem")
+
+    def test_slope_aspect_and_hillshade(self):
+        r = self.plane()
+        s, a = self.G.slope_aspect(r)
+        self.assertAlmostEqual(float(np.nanmedian(a)), 90.0, places=3)
+        dx = math.radians(0.12 / 120) * self.G.R_EARTH * math.cos(math.radians(35.05))
+        self.assertAlmostEqual(float(np.nanmedian(s)), math.degrees(math.atan((200 / 119) / dx)), places=2)
+        hs = self.G.hillshade(r, azimuth=90, altitude=45)
+        hs2 = self.G.hillshade(r, azimuth=270, altitude=45)
+        self.assertGreater(np.nanmean(hs), np.nanmean(hs2))  # lit from the east, facing east
+        self.assertTrue(np.nanmax(hs) <= 255 and np.nanmin(hs) >= 0)
+
+    def test_mercator_grid_is_resampled_to_latlon(self):
+        R = self.G.R_EARTH
+        x0, y1 = self.G.merc_x(128.0), self.G.merc_y(35.2)
+        y0 = self.G.merc_y(35.0)
+        nr, nc = 200, 150
+        d = (y1 - y0) / nr
+        rows_y = y1 - (np.arange(nr) + 0.5) * d
+        z = np.repeat(self.G.inv_merc_y(rows_y)[:, None], nc, axis=1)  # value = latitude
+        key = self.G.load_grid(z, 3857, x0, y1, d, d, name="lat", kind="value", key="mlat")
+        r = self.G.RASTERS[key]
+        v = self.G.sample(r, [35.05, 35.15], [128.1, 128.1])
+        np.testing.assert_allclose(v, [35.05, 35.15], atol=2e-4)
+
+    @unittest.skipUnless(__import__("importlib").util.find_spec("pyproj"), "pyproj not installed")
+    def test_korean_tm_grid_is_resampled(self):
+        import pyproj
+        tr = pyproj.Transformer.from_crs(4326, 5186, always_xy=True)
+        x0, y0 = tr.transform(128.5, 35.3)
+        xs = x0 + np.arange(100) * 100.0
+        ys = y0 - np.arange(80) * 100.0
+        X, Y = np.meshgrid(xs, ys)
+        z = (X - x0) / 1000.0  # km east of the corner
+        key = self.G.load_grid(z, 5186, x0 - 50, y0 + 50, 100.0, 100.0, name="east", kind="value", key="tm")
+        lon, lat = pyproj.Transformer.from_crs(5186, 4326, always_xy=True).transform(x0 + 4000, y0 - 3000)
+        self.assertAlmostEqual(float(self.G.sample(self.G.RASTERS[key], [lat], [lon])[0]), 4.0, delta=0.06)
+
+    def test_tobler_flat_speed_and_viewshed_wall(self):
+        z = np.zeros((61, 61), np.float32) + 10
+        r = self.G.add_raster("flat", z, 35.0, 128.0, 35.06, 128.07, "flat", "m", "dem")
+        t, srcs, per = self.G.tobler_minutes(r, [(35.03, 128.035)], max_minutes=600)
+        lat, lon = self.G.centers(r)
+        j = int(np.argmin(np.abs(lon - 128.065)))
+        dist_km = math.radians(lon[j] - lon[30]) * 6378.137 * math.cos(math.radians(lat[30]))
+        self.assertAlmostEqual(float(t[30, j]), dist_km / (6 * math.exp(-0.175)) * 60, delta=0.5)
+        zw = z.copy()
+        zw[:, 40] = 200  # a wall east of the observer
+        rw = self.G.add_raster("wall", zw, 35.0, 128.0, 35.06, 128.07, "wall", "m", "dem")
+        v = self.G.viewshed(rw, float(lat[30]), float(lon[30]), 1.6, 0.0, 10.0)
+        self.assertEqual(v[30, 35], 1.0)
+        self.assertEqual(v[30, 50], 0.0)
+
+    def test_point_patterns_and_hotspots(self):
+        g = np.array([(35 + i * 0.01, 128 + j * 0.01) for i in range(7) for j in range(7)])
+        pts = [{"lat": a, "lon": b} for a, b in g]
+        out = self.G.run("pattern", {"points": pts, "region": "bbox", "nsim": 39, "lang": "en"})
+        R = out["tables"]["nni"]["rows"][0][4]
+        self.assertGreater(R, 1.3)  # a regular grid is dispersed
+        vals = [10.0 if (a > 35.04 and b > 128.04) else 0.0 for a, b in g]
+        h = self.G.run("hotspot", {"points": pts, "values": vals, "band_km": 1.6, "lang": "en"})
+        classes = [r[-1] for r in h["tables"]["gi"]["rows"]]
+        self.assertTrue(any("hot" in c for c in classes))
+
+    def test_contours_on_cone(self):
+        lat = np.linspace(35.1, 35.0, 101)
+        lon = np.linspace(128.0, 128.1, 101)
+        LA, LO = np.meshgrid(lat, lon, indexing="ij")
+        z = 500 - 3000 * np.hypot(LA - 35.05, LO - 128.05)
+        r = self.G.add_raster("cone", z, 35.0, 128.0, 35.1, 128.1, "cone", "m", "dem")
+        gj, levels = self.G.contours(r, 100)
+        elevs = sorted({f["properties"]["elev"] for f in gj["features"]})
+        self.assertEqual(elevs[-1], 400.0)
+        self.assertGreaterEqual(len(gj["features"]), 4)
+
+    @unittest.skipUnless(__import__("importlib").util.find_spec("sklearn"), "scikit-learn not installed")
+    def test_maxent_recovers_preference(self):
+        import wb_sdm
+        rng = np.random.default_rng(0)
+        n = 120
+        x = np.tile(np.linspace(0, 100, n), (n, 1)).astype(np.float32)
+        y = np.tile(np.linspace(0, 1, n)[:, None], (1, n)).astype(np.float32)
+        self.G.add_raster("envx", x, 35.0, 128.0, 35.2, 128.2, "x", "", "value")
+        self.G.add_raster("envy", y, 35.0, 128.0, 35.2, 128.2, "y", "", "value")
+        lat, lon = self.G.centers(self.G.RASTERS["envx"])
+        p = np.exp(-((x - 70) / 10) ** 2)
+        cells = rng.choice(p.size, 80, p=p.ravel() / p.sum())
+        pts = [{"lat": float(lat[c // n]), "lon": float(lon[c % n])} for c in cells]
+        out = wb_sdm.run({"points": pts, "keys": ["envx", "envy"], "model": "maxent", "n_bg": 4000, "folds": 4, "lang": "en"}, "en")
+        rows = dict((r[0], r[1]) for r in out["tables"]["sdm_eval"]["rows"])
+        self.assertGreater(rows["training AUC (all data)"], 0.8)
+        imp = dict((r[0], r[1]) for r in out["tables"]["sdm_imp"]["rows"])
+        self.assertGreater(imp["x"], imp["y"])
+
+    def test_radiocarbon_calibration_and_spd(self):
+        import wb_spd
+        text = open(os.path.join(ROOT, "scripts", "dietmix", "data", "intcal20.14c")).read()
+        wb_spd.load_curve("intcal20", text)
+        out = wb_spd.run({"dates": [{"c14": 3000, "err": 30, "site": "A"}, {"c14": 3010, "err": 30, "site": "A"}, {"c14": 2500, "err": 25, "site": "B"}],
+                          "model": "none", "bin_h": 100}, "en")
+        r95 = out["tables"]["dates"]["rows"][0][7]
+        first = r95.split(";")[0]
+        older, younger = map(int, first.split("–"))
+        self.assertTrue(3320 <= older <= 3340, r95)   # OxCal/IntCal20: 1381–1129 BC
+        self.assertTrue(3060 <= int(r95.split(";")[-1].split("–")[1]) <= 3085, r95)
+        self.assertIn("2 bins", out["summary"]["findings"][0])

@@ -2,7 +2,7 @@
  * then answers {id, name, payload} messages with {id, ok, result | error}. Runs off the main
  * thread so the page stays responsive during kriging or permutation tests. */
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
-const MODULES = ["wb_common.py", "wb_stats.py", "wb_profile.py", "wb_report.py", "wb_isoscape.py", "wb_api.py"];
+const MODULES = ["wb_common.py", "wb_stats.py", "wb_profile.py", "wb_report.py", "wb_isoscape.py", "wb_gis.py", "wb_sdm.py", "wb_spd.py", "wb_api.py"];
 let py = null;
 let ready = null;
 
@@ -31,8 +31,9 @@ wb_common.setup_matplotlib("/home/pyodide/wb/NanumGothic-Regular.ttf")
   post("progress", { step: "ready", pct: 100 });
 }
 
+const loaded = new Set();
 self.onmessage = async (e) => {
-  const { id, name, payload, base } = e.data;
+  const { id, name, payload, base, buffers } = e.data;
   try {
     if (name === "init") {
       ready = ready || boot(base);
@@ -42,8 +43,17 @@ self.onmessage = async (e) => {
       return;
     }
     await ready;
+    if (name === "__load") {  // extra Pyodide packages on demand (scikit-learn, pyproj ...)
+      const want = JSON.parse(payload).packages.filter((p) => !loaded.has(p));
+      if (want.length) { await py.loadPackage(want, { messageCallback: () => {} }); want.forEach((p) => loaded.add(p)); }
+      post("reply", { id, ok: true, result: { loaded: [...loaded] } });
+      return;
+    }
     const api = py.globals.get("wb_api");
-    const out = JSON.parse(api.call(name, payload || ""));
+    let bufs = null;
+    if (buffers) bufs = py.toPy(buffers, { depth: 1 });
+    const out = JSON.parse(api.call(name, payload || "", bufs));
+    if (bufs && bufs.destroy) bufs.destroy();
     api.destroy && api.destroy();
     post("reply", Object.assign({ id }, out));
   } catch (err) {

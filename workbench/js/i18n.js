@@ -2,7 +2,7 @@
 const I18N = {
   ko: {
     brand: "고고 자연과학 워크벤치", brand_sub: "동위원소·고환경 자료의 통계·아이소스케이프·지도",
-    tab_home: "처음", tab_stats: "통계·시각화", tab_iso: "아이소스케이프", tab_diet: "식단(MixSIAR)", tab_registry: "공개 자료실",
+    tab_home: "처음", tab_stats: "통계·시각화", tab_iso: "아이소스케이프", tab_diet: "식단(MixSIAR)", tab_gis: "공간·환경(GIS)", gis_map: "지도와 레이어", gis_layout: "조판(지도 도판) 편집", card_gis: "DEM(지형 타일·국토지리정보원·NASA·GEE) 불러오기, 음영기복·경사·향·등고선, 보행 권역, 가시권, 점 패턴·핫스폿·커널밀도, 입지 분석, MaxEnt·SDM(고기후 투영), 방사성탄소 SPD, 그리고 QGIS 조판관리자 같은 지도 도판 편집.", tab_registry: "공개 자료실",
     engine_idle: "파이썬 대기", engine_loading: "파이썬 준비 중", engine_ready: "파이썬 준비됨", engine_error: "파이썬 오류",
     engine_first: "처음 한 번은 파이썬 계산 엔진(약 30MB)을 내려받아 1분 정도 걸립니다. 이후에는 브라우저에 저장됩니다.",
     home_title: "고고학 논문·보고서를 위한 자연과학 자료 분석 작업대",
@@ -12,7 +12,7 @@ const I18N = {
     card_diet: "MixSIAR 구조의 베이지안 혼합모형으로 식이원 기여도를 추정합니다(R MixSIAR와 비교 검증).",
     card_registry: "공개된 자료 묶음을 불러와 바로 분석하고, 내 자료를 등록 신청합니다(GitHub 기반 공개 등록부).",
     open: "열기", roadmap_title: "다음 단계(개발 예정)",
-    roadmap_items: "MaxEnt·SDM(elapid, PaleoClim 고환경 변수) · 지도 조판(범례·축척·방위·삽입 그래프, QGIS 조판관리자 방식) · 유적 등록(지도 클릭, 구글어스 KML) · 국가유산청·국토지리정보원(VWorld)·IsoArch 연동 · R 연동",
+    roadmap_items: "국가유산청 공간정보·IsoArch 자료 직접 연동 · 유적 KML 가져오기 · 하천망·유역 분석 · R 연동 · 조판 템플릿 공유",
     data: "자료", load_file: "엑셀·CSV 파일 끌어 놓기 또는 선택", load_example: "예제 불러오기", get_example: "예제 엑셀 받기",
     sheet: "시트", rows_cols: "{r}행 × {c}열", no_data: "아직 자료가 없습니다.", preview: "미리보기(앞 5행)",
     options: "분석 설정", variables: "숫자 변수", group: "집단(비교 기준)", none: "없음", xy_plot: "산점도 축 (x, y)",
@@ -71,7 +71,7 @@ const I18N = {
   },
   en: {
     brand: "Archaeo-Science Workbench", brand_sub: "Statistics, isoscapes and maps for isotope and palaeo-environmental data",
-    tab_home: "Home", tab_stats: "Statistics", tab_iso: "Isoscapes", tab_diet: "Diet (MixSIAR)", tab_registry: "Data registry",
+    tab_home: "Home", tab_stats: "Statistics", tab_iso: "Isoscapes", tab_diet: "Diet (MixSIAR)", tab_gis: "Space & environment (GIS)", gis_map: "Map and layers", gis_layout: "Map layout editor", card_gis: "DEMs (terrain tiles, NGII, NASA, GEE), hillshade, slope, aspect, contours, walking catchments, viewsheds, point patterns, hot spots, kernel density, site location analysis, MaxEnt and SDM (palaeoclimate projection), radiocarbon SPD, and a QGIS-style layout editor for map figures.", tab_registry: "Data registry",
     engine_idle: "Python idle", engine_loading: "Loading Python", engine_ready: "Python ready", engine_error: "Python error",
     engine_first: "The first time, the Python engine (about 30 MB) is downloaded, which takes about a minute. It is cached afterwards.",
     home_title: "A workbench for the natural-science data of archaeological papers and reports",
@@ -81,7 +81,7 @@ const I18N = {
     card_diet: "Bayesian mixing model with the MixSIAR structure for diet proportions (validated against R MixSIAR).",
     card_registry: "Load published data sets straight into an analysis, and submit your own (GitHub-based public registry).",
     open: "Open", roadmap_title: "Next (in development)",
-    roadmap_items: "MaxEnt and SDM (elapid, PaleoClim variables) · map layout (legend, scale bar, north arrow, inset charts, like the QGIS layout manager) · site registration (map clicks, Google Earth KML) · Korea Heritage Service, NGII (VWorld) and IsoArch connections · R integration",
+    roadmap_items: "Direct links to Korea Heritage Service spatial data and IsoArch · KML import of sites · stream networks and watersheds · R integration · shared layout templates",
     data: "Data", load_file: "Drop or choose an Excel/CSV file", load_example: "Load example", get_example: "Download example",
     sheet: "Sheet", rows_cols: "{r} rows × {c} columns", no_data: "No data yet.", preview: "Preview (first 5 rows)",
     options: "Settings", variables: "Numeric variables", group: "Group (compare by)", none: "none", xy_plot: "Scatter plot axes (x, y)",

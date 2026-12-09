@@ -201,6 +201,8 @@ def table(title: str, df: pd.DataFrame, note: str = "") -> dict:
 
 
 def fig_out(key: str, title: str, fig) -> dict:
+    if key in FIGURES and FIGURES[key] is not fig:
+        plt.close(FIGURES[key])
     FIGURES[key] = fig
     buf = io.StringIO()
     fig.savefig(buf, format="svg")

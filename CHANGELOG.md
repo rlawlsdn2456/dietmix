@@ -1,5 +1,33 @@
 # Changelog
 
+## Workbench 0.5.0 (2026-12-09)
+
+- **New tab: Space & environment (GIS).** A Leaflet map with a QGIS-style layer panel (visibility, opacity, order, download) and point styling:
+  - single symbol, categorised, graduated, pie charts of numeric fields, labels;
+  - a site table with map picking, coordinate and Google Maps link pasting, OSM search, and KML/GeoJSON export.
+- **DEMs and environmental layers** (`wb_gis.py`).
+  - DEM for the current view from AWS Terrain Tiles.
+  - Uploads: GeoTIFF (geotiff.js), ASCII grids and SRTM .hgt, in WGS84, Korean TM (EPSG:5185–5188, 5174), UTM-K (5179), UTM 52N or Web Mercator. Everything is resampled to a lat/lon grid (pyproj).
+  - Sea masking that keeps low-lying land.
+  - Guidance for NGII, NASA Earthdata and PaleoClim, and a Google Earth Engine export script for the current view.
+- **Terrain.**
+  - Hillshade (single or multidirectional), slope and aspect (Horn), TPI, TRI.
+  - Contours with an automatic interval, a light smoothing for tracing and no 0 m line.
+  - Walking-time catchments (Tobler, Dijkstra), single and cumulative viewsheds (curvature and refraction), extraction of raster values into the table.
+- **Spatial statistics.** Clark–Evans nearest neighbour and Ripley's L with CSR Monte Carlo envelopes; mean centre and standard deviational ellipses by group; Gaussian kernel density; Getis–Ord Gi* hot spots; site location vs random background (KS, Mann–Whitney, 8-sector χ², Rayleigh).
+- **Distribution models** (`wb_sdm.py`).
+  - MaxEnt as infinitely weighted logistic regression with linear, quadratic, product and hinge features, maxnet-style L1 regularisation and cloglog output; GLM; random forest.
+  - Random or spatial-block cross-validated AUC, permutation importance, response curves, ROC, and a 10%-omission threshold from cross-validated predictions.
+  - Projection to other period groups (e.g. PaleoClim) with the share of novel conditions.
+- **Radiocarbon** (`wb_spd.py`).
+  - IntCal20 and Marine20 (ΔR) calibration with HPD ranges; binned SPDs; exponential, uniform or linear null-model Monte Carlo tests with boom/bust periods and a global p; permutation tests between groups (as in rcarbon).
+- **Layout composer** (`layout.js`).
+  - Pages from A5 to A3 holding map frames (tile or vector basemap, scale 1:N, graticule with labels, contour labels, attribution), legends that fit their box, scale bars, north arrows, titles and text, locator maps, charts from other tabs and images.
+  - Drag, resize and arrow-key editing; export to PNG (300 dpi), PDF and editable SVG; save and load layouts.
+- GIS analyses share the summary card, Word/HTML reports and ZIP downloads (vector layers included as GeoJSON).
+- Example `workbench/examples/gis_example.xlsx`: synthetic sites on real terrain near Gimhae, with species counts, isotopes and synthetic 14C dates.
+- Tests for slope and aspect, Mercator and Korean TM resampling, Tobler speeds, viewshed blocking, point patterns, Gi*, contours, MaxEnt and calibration. `scikit-learn` added to `requirements.txt`.
+
 ## Workbench 0.4.0 (2026-12-09)
 
 - **Data table in the Statistics tab.** Loaded Excel data appear in an editable table and the analysis uses this table; edits re-run the profile and recommendations and keep the current choices.

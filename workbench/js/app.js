@@ -48,7 +48,8 @@
         this.worker.postMessage(Object.assign({ id, name, payload: typeof payload === "string" ? payload : JSON.stringify(payload) }, extra || {}));
       });
     },
-    async run(name, payload) { await this.init(); return this.call(name, payload); },
+    async run(name, payload, extra) { await this.init(); return this.call(name, payload, extra); },
+    async ensure(packages) { await this.init(); return this.call("__load", { packages }); },
     set(state, pct) {
       this.state = state; const chip = $("#engine"); chip.dataset.state = state;
       const key = { idle: "engine_idle", loading: "engine_loading", ready: "engine_ready", error: "engine_error" }[state];
@@ -898,6 +899,8 @@
     if (name === "stats" || name === "iso") PY.init().catch((e) => toast(e.message));
     if (name === "iso") { ensureMap(); setTimeout(() => iso.map.invalidateSize(), 60); }
     if (name === "registry" && !loadRegistry.done) { loadRegistry.done = true; loadRegistry(); }
+    if (name === "gis") PY.init().catch((e) => toast(e.message));
+    if (window.WB && WB.onTab && WB.onTab[name]) WB.onTab[name]();
     window.scrollTo({ top: 0 });
   }
   function setLang(l) {
@@ -909,6 +912,7 @@
     if (iso.ed) { iso.ed.render(); rebuildIsoForm(); setPicking(!!iso.picking); $("#ed-count").textContent = t("ed_rows", { n: iso.ed.nonEmptyCount() }); }
     if (loadRegistry.done) loadRegistry();
     PY.set(PY.state);
+    if (window.WB && WB.onLang) WB.onLang.forEach((f) => f(l));
     toast(t("lang_note"));
   }
   function boot() {
@@ -931,5 +935,5 @@
     showTab(location.hash.slice(1) || "home");
   }
   document.addEventListener("DOMContentLoaded", boot);
-  window.WB = { PY, stats, iso };
+  window.WB = Object.assign(window.WB || {}, { PY, stats, iso, renderResults, toast, download, Loader, numericCols, categoricalCols, store, esc, opt, figurePngs, onTab: {}, onLang: [] });
 })();
