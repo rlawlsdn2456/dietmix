@@ -114,3 +114,19 @@ details.tbl .note { color: var(--ink2); font-size: 12.5px; margin: 6px 0; }
 /* keep the run button reachable while the options panel scrolls */
 .panel .btn.run { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 12px -4px var(--surface); }
 @media (max-width: 900px) { .panel .btn.run { position: static; box-shadow: none; } }
+/* statistics: recommendations and option groups */
+.badge.rec { background: var(--accent); color: #fff; }
+.reccard { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; padding: 10px 16px 12px; margin-bottom: 14px; }
+.reccard h3 { margin: 4px 0; }
+.reccard ul { list-style: none; padding: 0; margin: 8px 0 10px; display: grid; gap: 7px; }
+.reccard li { line-height: 1.45; }
+.reccard .ic { display: inline-block; width: 18px; color: var(--accent-ink); }
+.reccard li.rec-warn .ic { color: var(--warn); }
+.reccard li.rec-info .ic { color: var(--muted); }
+.indent { margin: 2px 0 8px 24px; }
+.indent .checks { margin: 3px 0; }
+h3.sub { font-size: 14px; margin: 16px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.roles { display: grid; grid-template-columns: minmax(90px, 40%) 1fr; gap: 4px 8px; align-items: center; }
+.roles label { margin: 0; font-size: 12.5px; }
+.flt { margin: 4px 0 8px; }
+.flt .checks { max-height: 120px; overflow: auto; }

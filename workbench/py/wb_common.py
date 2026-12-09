@@ -16,6 +16,7 @@ import base64
 import io
 import math
 import os
+import re
 from typing import Dict, Iterable, List, Optional
 
 import numpy as np
@@ -101,19 +102,69 @@ def tr(lang: str, ko: str, en: str) -> str:
     return en if lang == "en" else ko
 
 
-def pretty_var(name: str) -> str:
-    """Typeset isotope column names (d13C -> δ¹³C) for axis labels."""
-    sup = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
-    low = name.strip()
-    for el in ("C", "N", "O", "S", "H", "Sr", "Ca", "Zn", "Mg"):
-        for pre in ("d", "δ", "D"):
-            if low.lower().startswith(pre.lower()) and low[len(pre):].rstrip("‰ ()").rstrip().endswith(el):
-                mass = low[len(pre):].rstrip("‰ ()").rstrip()[:-len(el)]
-                if mass.isdigit():
-                    return f"δ{mass.translate(sup)}{el} (‰)"
-    if low.replace(" ", "").lower() in ("87sr/86sr", "87sr86sr", "sr87/sr86"):
+CUR_LANG = "ko"
+
+
+def set_lang(lang: str):
+    """Language used by pretty_var for material names (set at the start of each run)."""
+    global CUR_LANG
+    CUR_LANG = "en" if lang == "en" else "ko"
+
+
+_ISO_RE = re.compile(r"^\s*(?:δ|d|D)\s*(\d{1,2})\s*(Sr|Ca|Zn|Mg|C|N|O|S|H)(?![a-z])(.*)$")
+_MATERIAL = [  # (keywords, key) — checked in order
+    (("collagen", "coll", "col", "콜라겐"), "collagen"),
+    (("carbonate", "carb", "apatite", "bioapatite", "ap", "enamel", "법랑질", "탄산염", "인회석", "sc", "ca"), "carbonate"),
+    (("phosphate", "phos", "po4", "인산염"), "phosphate"),
+    (("water", "precip", "precipitation", "물", "강수", "지하수", "하천"), "water"),
+    (("keratin", "hair", "모발", "털"), "keratin"),
+]
+MATERIAL_LABEL = {"collagen": ("콜라겐", "collagen"), "carbonate": ("탄산염", "carbonate"), "phosphate": ("인산염", "phosphate"),
+                  "water": ("물", "water"), "keratin": ("케라틴", "keratin")}
+_STD = {"vpdb": "VPDB", "pdb": "VPDB", "vsmow": "VSMOW", "smow": "VSMOW", "air": "AIR", "vcdt": "VCDT", "cdt": "VCDT"}
+
+
+def iso_info(name: str) -> Optional[dict]:
+    """Parse an isotope column name: d13C_collagen -> {mass: 13, element: C, material: collagen, std: None}."""
+    s = str(name).strip()
+    if re.sub(r"\s", "", s).lower() in ("87sr/86sr", "87sr86sr", "sr87/sr86", "87sr/86srratio", "sr"):
+        return {"mass": 87, "element": "Sr", "material": None, "std": None, "ratio": True}
+    s = re.sub(r"^\s*(δ|d)D(?![a-z])", r"\g<1>2H", s)
+    m = _ISO_RE.match(s)
+    if not m:
+        return None
+    rest = m.group(3)
+    tokens = [t.lower() for t in re.split(r"[_\-\s()/,\[\]‰%.:]+", rest) if t]
+    material, std, extra = None, None, []
+    for t in tokens:
+        if t in _STD:
+            std = _STD[t]
+            continue
+        if t in ("permil", "per", "mil", "‰"):
+            continue
+        hit = next((k for kws, k in _MATERIAL if t in kws or any(len(kw) > 3 and kw in t for kw in kws)), None)
+        if hit and not material:
+            material = hit
+        else:
+            extra.append(t)
+    return {"mass": int(m.group(1)), "element": m.group(2), "material": material, "std": std, "ratio": False, "extra": extra}
+
+
+def pretty_var(name: str, lang: Optional[str] = None) -> str:
+    """Typeset isotope column names for labels: d13C -> δ¹³C (‰), d13C_carbonate_VPDB -> δ¹³C 탄산염 (‰ VPDB)."""
+    lang = lang or CUR_LANG
+    info = iso_info(name)
+    if not info:
+        return str(name)
+    if info["ratio"]:
         return "⁸⁷Sr/⁸⁶Sr"
-    return name
+    sup = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+    out = f"δ{str(info['mass']).translate(sup)}{info['element']}"
+    if info["material"]:
+        out += " " + MATERIAL_LABEL[info["material"]][1 if lang == "en" else 0]
+    if info.get("extra"):
+        out += " " + " ".join(info["extra"])
+    return out + (f" (‰ {info['std']})" if info["std"] else " (‰)")
 
 
 # ----------------------------------------------------------------------------- data
@@ -155,7 +206,7 @@ def fig_out(key: str, title: str, fig) -> dict:
     fig.savefig(buf, format="svg")
     svg = buf.getvalue()
     i = svg.find("<svg")
-    return {"title": title, "svg": svg[i:] if i >= 0 else svg}
+    return {"title": title, "svg": svg[i:] if i >= 0 else svg, "key": key}
 
 
 def export_figure(key: str, fmt: str = "png", dpi: int = 300) -> str:

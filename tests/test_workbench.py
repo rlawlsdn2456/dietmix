@@ -7,6 +7,7 @@ import sys
 import unittest
 
 import numpy as np
+import pandas as pd
 from scipy import stats
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +15,8 @@ sys.path.insert(0, os.path.join(ROOT, "workbench", "py"))
 
 import wb_common  # noqa: E402
 import wb_isoscape as iso  # noqa: E402
+import wb_isoscape  # noqa: E402
+import wb_profile  # noqa: E402
 import wb_stats  # noqa: E402
 
 wb_common.setup_matplotlib()
@@ -63,20 +66,114 @@ class StatsTests(unittest.TestCase):
     def test_run_produces_tables_figures_and_json(self):
         recs = [{"g": g, "d13C": v, "d15N": w, "x": "" if i == 0 else v * 0.3}
                 for g, arr in (("A", self.a), ("B", self.b), ("C", self.c)) for i, (v, w) in enumerate(zip(arr, arr[::-1] + 5))]
-        r = wb_stats.run(recs, {"vars": ["d13C", "d15N", "x"], "group": "g", "lang": "en", "ellipse": True})
+        r = wb_stats.run(recs, {"vars": ["d13C", "d15N", "x"], "group": "g", "lang": "en", "ellipse": True, "pca": True})
         for key in ("desc", "tests", "posthoc_gh", "posthoc_dunn", "corr", "pca_eigen", "pca_load"):
             self.assertIn(key, r["tables"])
-        for key in ("xy", "box", "corr", "pca"):
+        for key in ("xy", "box_0", "corr", "pca"):
             self.assertTrue(r["figures"][key]["svg"].startswith("<svg"))
         ev = [row[3] for row in r["tables"]["pca_eigen"]["rows"]]
         self.assertAlmostEqual(ev[-1], 100.0, places=6)
         json.dumps(r)
-        self.assertEqual(sum(1 for row in r["tables"]["tests"]["rows"] if row[0].startswith("δ¹³C") and row[-1] == "✓"), 1)
+        self.assertEqual(sum(1 for row in r["tables"]["tests"]["rows"] if row[1].startswith("δ¹³C") and row[-1] == "✓"), 1)
         png = wb_common.export_figure("stats_xy", "png", 150)
         self.assertGreater(len(png), 1000)
 
 
+class ExtendedStatsTests(unittest.TestCase):
+    def test_two_way_anova_balanced_matches_textbook_sums_of_squares(self):
+        rng = np.random.default_rng(3)
+        a = np.repeat(["a1", "a2", "a3"], 8)
+        b = np.tile(np.repeat(["b1", "b2"], 4), 3)
+        y = rng.normal(0, 1, 24) + (a == "a2") * 1.5 + (b == "b2") * 0.8
+        rows, dferr = wb_stats.two_way_anova(y, a, b)
+        df = pd.DataFrame({"y": y, "a": a, "b": b})
+        gm = y.mean()
+        ss_a = sum(len(g) * (g.mean() - gm) ** 2 for _, g in df.groupby("a")["y"])
+        ss_b = sum(len(g) * (g.mean() - gm) ** 2 for _, g in df.groupby("b")["y"])
+        ss_cells = sum(len(g) * (g.mean() - gm) ** 2 for _, g in df.groupby(["a", "b"])["y"])
+        ss_err = sum(((g - g.mean()) ** 2).sum() for _, g in df.groupby(["a", "b"])["y"])
+        self.assertAlmostEqual(rows[0][1], ss_a, places=8)
+        self.assertAlmostEqual(rows[1][1], ss_b, places=8)
+        self.assertAlmostEqual(rows[2][1], ss_cells - ss_a - ss_b, places=8)
+        self.assertAlmostEqual(rows[3][1], ss_err, places=8)
+        self.assertEqual((rows[0][2], rows[1][2], rows[2][2], dferr), (2, 1, 2, 18))
+
+    def test_standard_ellipse_area_and_overlap(self):
+        rng = np.random.default_rng(1)
+        x, y = rng.multivariate_normal([0, 0], [[2.0, 0.6], [0.6, 1.0]], 400).T
+        e = wb_stats.standard_ellipse(x, y)
+        cov = np.cov(x, y)
+        self.assertAlmostEqual(e["sea"], math.pi * math.sqrt(np.linalg.det(cov)), places=8)
+        self.assertAlmostEqual(e["seac"], e["sea"] * 399 / 398, places=8)
+        self.assertAlmostEqual(wb_stats.ellipse_overlap(e, e, 800) / e["seac"], 1.0, delta=0.01)
+        far = dict(e, mean=(e["mean"][0] + 100, e["mean"][1]))
+        self.assertEqual(wb_stats.ellipse_overlap(e, far), 0.0)
+
+    def test_chi_square_and_fisher(self):
+        a = pd.Series(["M"] * 20 + ["F"] * 20)
+        b = pd.Series(["yes"] * 15 + ["no"] * 5 + ["yes"] * 6 + ["no"] * 14)
+        ct, res = wb_stats.chi_square(a, b)
+        self.assertAlmostEqual(res["p"], stats.chi2_contingency(ct.values, correction=False)[1])
+        self.assertAlmostEqual(res["fisher"], stats.fisher_exact(ct.values)[1])
+        self.assertTrue(0 < res["V"] < 1)
+
+    def test_profile_and_full_run_on_example_sheets(self):
+        root = os.path.join(os.path.dirname(__file__), "..", "workbench", "examples", "stats_example.xlsx")
+        book = pd.read_excel(root, sheet_name=None)
+        expect = {"인골(모의)": "human", "동물(모의)": "animal", "식물(모의)": "plant", "물(모의)": "water", "유기물(모의)": "organic"}
+        for sheet, stype in expect.items():
+            recs = json.loads(book[sheet].to_json(orient="records", force_ascii=False))
+            prof = wb_profile.profile(recs, {"sheet": sheet, "lang": "ko"})
+            self.assertEqual(prof["sample_type"], stype, sheet)
+            self.assertTrue(prof["recommendations"])
+            p = prof["preset"]
+            opts = dict(p, roles=prof["mapping"], sample_type=stype, filters=prof["filters"], id_col=prof["id_col"], lang="ko")
+            r = wb_stats.run(recs, opts)
+            json.dumps(r)
+            self.assertIn("desc", r["tables"])
+            if stype == "human":
+                self.assertEqual(prof["mapping"]["sex"], "성별")
+                self.assertEqual(prof["mapping"]["date"], "14C연대(BP)")
+                for k in ("tests", "twoway", "chi_res", "regress", "niche", "qc"):
+                    self.assertIn(k, r["tables"], k)
+            if stype == "animal":
+                self.assertEqual(prof["mapping"]["species"], "종")
+                self.assertEqual(prof["mapping"]["subspecies"], "세부·아종")
+            if stype == "water":
+                self.assertIn("lmwl", r["tables"])
+            if stype == "plant":
+                self.assertIn("c3c4", r["tables"])
+
+
 class IsoscapeTests(unittest.TestCase):
+    def test_gps_parsing(self):
+        self.assertAlmostEqual(wb_isoscape.parse_coord("35°13'43.3\"N"), 35 + 13 / 60 + 43.3 / 3600)
+        self.assertAlmostEqual(wb_isoscape.parse_coord("70°W"), -70)
+        self.assertAlmostEqual(wb_isoscape.parse_coord("북위 35도 13분 43.3초"), 35 + 13 / 60 + 43.3 / 3600)
+        for s in ("35.2287, 128.8894", "35°13'43.3\"N 128°53'21.8\"E", "35 13 43.3 128 53 21.8"):
+            la, lo = wb_isoscape.parse_gps(s)
+            self.assertAlmostEqual(la, 35.2287, places=3)
+            self.assertAlmostEqual(lo, 128.8894, places=3)
+
+    def test_isoscape_gps_column_isotope_and_conversion(self):
+        root = os.path.join(os.path.dirname(__file__), "..", "workbench", "examples", "isoscape_example.xlsx")
+        book = pd.read_excel(root, sheet_name=None)
+        carb = json.loads(book["법랑질_탄산염(모의)"].to_json(orient="records", force_ascii=False))
+        r = wb_isoscape.run(carb, {"gps": "GPS", "value": "d18O_탄산염_VPDB", "isotope": "auto", "convert": "carb_dw",
+                                   "method": "ok", "perms": 49, "ncols": 40, "lang": "ko"})
+        self.assertEqual(r["data"]["isotope"], "d18O_carb")
+        self.assertIn("음용수", r["data"]["label"])
+        x = np.array([p["v"] for p in r["data"]["points"]])
+        self.assertTrue(np.all((x > -20) & (x < 0)))
+        coll = json.loads(book["콜라겐(모의)"].to_json(orient="records", force_ascii=False))
+        r2 = wb_isoscape.run(coll, {"lat": "위도", "lon": "경도", "value": "d15N_콜라겐", "method": "idw", "perms": 0, "ncols": 40, "lang": "en"})
+        self.assertEqual(r2["data"]["isotope"], "d15N_coll")
+        self.assertTrue(any("trophic" in n for n in r2["notes"]))
+        water = json.loads(book["물_강수(모의)"].to_json(orient="records", force_ascii=False))
+        r3 = wb_isoscape.run(water, {"lat": "위도(도분초)", "lon": "경도(도분초)", "value": "d18O", "method": "uk", "perms": 49, "ncols": 40})
+        self.assertEqual(r3["data"]["isotope"], "d18O_water")
+
+
     def test_closed_form_loocv_matches_refitting(self):
         _, _, xy, v = field(40)
         vg = {"model": "exponential", "nugget": 0.02, "psill": 1.0, "range": 120}

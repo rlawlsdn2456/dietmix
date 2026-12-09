@@ -126,7 +126,7 @@
     if (res.notes && res.notes.length) parts.push(`<div class="notes"><b data-i18n="notes"></b><ul>${res.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`);
     const figs = Object.entries(res.figures || {});
     for (const [k, f] of figs) {
-      parts.push(`<div class="fig" data-fig="${prefix}_${k === "map" ? "map" : k}"><h3>${esc(f.title)}</h3><div class="svgbox">${f.svg}</div>
+      parts.push(`<div class="fig" data-fig="${esc(f.key || prefix + "_" + k)}"><h3>${esc(f.title)}</h3><div class="svgbox">${f.svg}</div>
         <div class="btnrow"><button type="button" class="btn tiny" data-dl="svg" data-i18n="dl_svg"></button><button type="button" class="btn tiny" data-dl="png" data-i18n="dl_png"></button><button type="button" class="btn tiny" data-dl="pdf" data-i18n="dl_pdf"></button></div></div>`);
     }
     const tabs = Object.entries(res.tables || {});
@@ -143,8 +143,7 @@
     applyI18n(box);
     // figure downloads
     $$(".fig", box).forEach((el) => {
-      const key = el.dataset.fig === `${prefix}_map` ? `${prefix}_map` : el.dataset.fig;
-      const figKey = { stats_xy: "stats_xy", stats_box: "stats_box", stats_corr: "stats_corr", stats_pca: "stats_pca", iso_map: "iso_map", iso_se: "iso_se", iso_variogram: "iso_vg", iso_cv: "iso_cv" }[key] || key;
+      const figKey = el.dataset.fig;
       $$("[data-dl]", el).forEach((b) => b.addEventListener("click", async () => {
         const fmtx = b.dataset.dl;
         if (fmtx === "svg") { download(`${figKey}.svg`, $("svg", el).outerHTML, "image/svg+xml"); return; }
@@ -175,30 +174,116 @@
   const ISO_RE = /^(d|δ)\s*(13c|15n|18o|34s|2h|d|44ca|66zn)|87\s*sr|sr\s*87|c:n|c\/n/i;
 
   // ------------------------------------------------------------------ statistics tab
-  const stats = { loader: null, last: null };
-  function buildStatsForm(rows) {
-    const nums = numericCols(rows), cats = categoricalCols(rows, nums);
-    const isoNums = nums.filter((c) => ISO_RE.test(c.replace(/\s/g, "")) && !/c:n|c\/n/i.test(c));
-    const defVars = (isoNums.length ? isoNums : nums).slice(0, 5);
-    const groupDef = cats.find((c) => /시기|period|유적|site|집단|group|지역|region|종|species/i.test(c)) || "";
-    const xs = defVars.find((c) => /13c/i.test(c)) || defVars[0] || "", ys = defVars.find((c) => /15n/i.test(c)) || defVars[1] || "";
-    $("#stats-options").innerHTML = `
-      <label data-i18n="variables"></label><div class="checks">${nums.map((c) => `<label><input type="checkbox" name="var" value="${esc(c)}" ${defVars.includes(c) ? "checked" : ""}>${esc(c)}</label>`).join("") || `<span class="muted small" data-i18n="no_data"></span>`}</div>
-      <label data-i18n="group"></label><select id="st-group">${opt("", t("none"))}${cats.map((c) => opt(c, c, c === groupDef)).join("")}</select>
-      <label data-i18n="xy_plot"></label><div class="row2"><select id="st-x">${nums.map((c) => opt(c, c, c === xs)).join("")}</select><select id="st-y">${nums.map((c) => opt(c, c, c === ys)).join("")}</select></div>
-      <div class="row2"><div><label data-i18n="corr_method"></label><select id="st-corr">${opt("pearson", "Pearson")}${opt("spearman", "Spearman")}</select></div>
-      <div><label data-i18n="alpha"></label><select id="st-alpha">${opt("0.05", "0.05", true)}${opt("0.01", "0.01")}${opt("0.1", "0.10")}</select></div></div>
-      <label class="inline"><input type="checkbox" id="st-pca" checked><span data-i18n="do_pca"></span></label>
-      <label class="inline"><input type="checkbox" id="st-ell"><span data-i18n="do_ellipse"></span></label>`;
-    applyI18n($("#stats-options"));
+  const stats = { loader: null, last: null, prof: null, rows: [] };
+  const chk = (id, on, label, badge) => `<label class="inline"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span>${esc(label)}</span>${badge ? `<span class="badge rec">${esc(t("rec_badge"))}</span>` : ""}</label>`;
+  const sel = (id, items, cur, blank) => `<select id="${id}">${blank ? opt("", blank, !cur) : ""}${items.map(([v, l]) => opt(v, l, v === cur)).join("")}</select>`;
+
+  async function profileStats(sampleType) {
+    const rows = stats.loader.rows(); stats.rows = rows;
+    if (!rows.length) return;
+    $("#stats-options").innerHTML = `<p class="muted small">${esc(t("profiling"))}</p>`;
+    $("#stats-rec").innerHTML = "";
+    try {
+      const P = await PY.run("profile", { records: rows, opts: { sheet: stats.loader.sheet || "", sample_type: sampleType || null, lang: LANG.cur } });
+      stats.prof = P; buildStatsForm(P, null);
+    } catch (e) { $("#stats-options").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
   }
+
+  function renderRec(P) {
+    const icon = { rec: "✓", info: "ℹ", warn: "!" };
+    $("#stats-rec").innerHTML = `<div class="reccard"><h3>${esc(t("rec_title"))}</h3><p class="small muted">${esc(t("rec_lead"))}</p><ul>${P.recommendations.map((r) =>
+      `<li class="rec-${r.level}"><b><span class="ic">${icon[r.level] || "•"}</span>${esc(r.title)}</b><br><span class="small">${esc(r.why)}</span></li>`).join("")}</ul>
+      <button type="button" class="btn tiny" id="rec-reset">${esc(t("rec_apply"))}</button></div>`;
+    $("#rec-reset").addEventListener("click", () => buildStatsForm(P, null));
+  }
+
+  function buildStatsForm(P, S) {
+    const pr = S || Object.assign({ sample_type: P.sample_type, mapping: P.mapping, filters: P.filters }, P.preset);
+    const recKeys = new Set(P.recommendations.filter((r) => r.level === "rec").map((r) => r.key));
+    const cols = P.columns.map((c) => c.name), nums = P.columns.filter((c) => c.kind === "num").map((c) => c.name);
+    const colInfo = Object.fromEntries(P.columns.map((c) => [c.name, c]));
+    const roleOf = (k) => P.roles.find((r) => r.key === k);
+    const mapped = P.roles.filter((r) => pr.mapping[r.key]);
+    const catRoles = mapped.filter((r) => { const c = colInfo[pr.mapping[r.key]]; return c && c.n_unique >= 2 && c.n_unique <= 40; });
+    const numRoles = mapped.filter((r) => colInfo[pr.mapping[r.key]] && colInfo[pr.mapping[r.key]].kind === "num");
+    const roleItems = (list) => list.map((r) => [r.key, `${r.label} (${pr.mapping[r.key]})`]);
+    const isoNums = nums.filter((c) => colInfo[c].isotope);
+    const filters = (pr.filters || []).concat([{ col: "", values: [] }]).slice(0, 3);
+    const tw = pr.twoway || [], ch = pr.chi || [], qc = pr.qc || { col: P.qc_col || "", min: 2.9, max: 3.6 };
+    const off = pr.offset || [], lm = pr.lmwl || [];
+    const special = ["human", "animal"].includes(pr.sample_type) || pr.offset || pr.lmwl || pr.c3c4 || pr.qc;
+    $("#stats-options").innerHTML = `
+      <label>${esc(t("sample_type"))} <span class="muted small">(${esc(t("detected"))}: ${esc((P.sample_types.find((x) => x.key === P.detected_type) || {}).label || "")})</span></label>
+      ${sel("st-type", P.sample_types.map((x) => [x.key, x.label]), pr.sample_type)}
+      <details class="more" open><summary>${esc(t("roles_title"))}</summary><p class="small muted">${esc(t("roles_hint"))}</p>
+        <div class="roles">${P.roles.map((r) => `<label>${esc(r.label)}</label>${sel("st-role-" + r.key, cols.map((c) => [c, c]), pr.mapping[r.key] || "", t("none"))}`).join("")}</div></details>
+      <details class="more" ${(pr.filters || []).length ? "open" : ""}><summary>${esc(t("filters"))}${recKeys.has("filter") ? ` <span class="badge rec">${esc(t("rec_badge"))}</span>` : ""}</summary>
+        ${filters.map((f, i) => `<div class="flt" data-i="${i}">${sel("st-fcol-" + i, cols.filter((c) => colInfo[c].n_unique <= 60).map((c) => [c, c]), f.col, t("none"))}
+          <div class="checks" id="st-fval-${i}">${f.col ? (colInfo[f.col].levels || []).map((v) => `<label><input type="checkbox" value="${esc(v)}" ${f.values.includes(v) ? "checked" : ""}>${esc(v)}</label>`).join("") : ""}</div></div>`).join("")}</details>
+      <label>${esc(t("variables"))}</label><div class="checks">${nums.map((c) => `<label><input type="checkbox" name="var" value="${esc(c)}" ${pr.vars.includes(c) ? "checked" : ""}>${esc(c)}</label>`).join("")}</div>
+      <h3 class="sub">${esc(t("analyses"))}</h3>
+      ${chk("st-desc", pr.desc !== false, t("a_desc"))}
+      ${chk("st-compare", pr.compare !== false && catRoles.length, t("a_compare"), recKeys.has("compare"))}
+      <div class="indent"><span class="small muted">${esc(t("factors"))}</span><div class="checks">${catRoles.map((r) => `<label><input type="checkbox" name="factor" value="${r.key}" ${(pr.factors || []).includes(r.key) ? "checked" : ""}>${esc(r.label)}</label>`).join("") || `<span class="small muted">–</span>`}</div>
+        ${chk("st-posthoc", pr.posthoc !== false, t("a_posthoc"))}</div>
+      ${chk("st-tw", !!pr.twoway, t("a_twoway"), recKeys.has("twoway"))}
+      <div class="indent row2">${sel("st-tw-a", roleItems(catRoles), tw[0])}${sel("st-tw-b", roleItems(catRoles), tw[1] || (catRoles[1] || {}).key)}</div>
+      ${chk("st-chi", !!pr.chi, t("a_chi"), recKeys.has("chi"))}
+      <div class="indent row2">${sel("st-chi-a", roleItems(catRoles), ch[0])}${sel("st-chi-b", roleItems(catRoles), ch[1] || (catRoles[1] || {}).key)}</div>
+      ${chk("st-reg", !!pr.regress, t("a_regress"), recKeys.has("regress"))}
+      <div class="indent">${sel("st-reg-x", roleItems(numRoles).concat(nums.filter((c) => !isoNums.includes(c) && !numRoles.some((r) => pr.mapping[r.key] === c)).map((c) => [c, c])), pr.regress)}</div>
+      ${chk("st-corr", pr.corr !== false, t("a_corr"), recKeys.has("corr"))}
+      <div class="indent">${sel("st-corr-m", [["pearson", "Pearson"], ["spearman", "Spearman"]], pr.corr_method || "pearson")}</div>
+      ${chk("st-pca", !!pr.pca, t("a_pca"), recKeys.has("pca"))}
+      ${chk("st-niche", !!pr.niche, t("a_niche"), recKeys.has("niche"))}
+      ${chk("st-out", pr.outliers !== false, t("a_outliers"))}
+      <label>${esc(t("a_xy"))}</label><div class="row2">${sel("st-x", nums.map((c) => [c, c]), (pr.xy || [])[0])}${sel("st-y", nums.map((c) => [c, c]), (pr.xy || [])[1] || nums[1])}</div>
+      ${chk("st-ell", pr.ellipse !== false, t("do_ellipse"))}
+      <label>${esc(t("color_by"))}</label>${sel("st-color", roleItems(catRoles), pr.color_by || "", t("none"))}
+      <details class="more" ${special ? "open" : ""}><summary>${esc(t("more_analyses"))}</summary>
+        ${chk("st-qc", !!pr.qc, t("a_qc"), recKeys.has("qc"))}
+        <div class="indent row3">${sel("st-qc-col", nums.map((c) => [c, c]), qc.col, t("none"))}<input type="number" id="st-qc-min" step="0.1" value="${qc.min}"><input type="number" id="st-qc-max" step="0.1" value="${qc.max}"></div>
+        ${chk("st-off", !!pr.offset, t("a_offset"), recKeys.has("offset"))}
+        <div class="indent row2">${sel("st-off-a", nums.map((c) => [c, c]), off[0] || "", t("choose"))}${sel("st-off-b", nums.map((c) => [c, c]), off[1] || "", t("choose"))}</div>
+        ${chk("st-lmwl", !!pr.lmwl, t("a_lmwl"), recKeys.has("lmwl"))}
+        <div class="indent row2">${sel("st-lmwl-o", nums.map((c) => [c, c]), lm[0] || "", t("choose"))}${sel("st-lmwl-h", nums.map((c) => [c, c]), lm[1] || "", t("choose"))}</div>
+        ${chk("st-c34", !!pr.c3c4, t("a_c3c4"), recKeys.has("c3c4"))}
+        <div class="indent">${sel("st-c34-col", nums.map((c) => [c, c]), pr.c3c4 || "", t("choose"))}</div></details>
+      <label>${esc(t("alpha"))}</label>${sel("st-alpha", [["0.05", "0.05"], ["0.01", "0.01"], ["0.1", "0.10"]], String(pr.alpha || "0.05"))}`;
+    const root = $("#stats-options");
+    $("#st-type").addEventListener("change", (e) => profileStats(e.target.value));
+    $$('[id^="st-role-"]', root).forEach((s) => s.addEventListener("change", () => buildStatsForm(P, statsState())));
+    $$('[id^="st-fcol-"]', root).forEach((s) => s.addEventListener("change", () => buildStatsForm(P, statsState())));
+    renderRec(P);
+  }
+
+  function statsState() {
+    const P = stats.prof, v = (id) => { const e = $("#" + id); return e ? e.value : ""; }, on = (id) => { const e = $("#" + id); return !!(e && e.checked); };
+    const mapping = {};
+    P.roles.forEach((r) => { mapping[r.key] = v("st-role-" + r.key) || null; });
+    const filters = [0, 1, 2].map((i) => ({ col: v("st-fcol-" + i), values: $$(`#st-fval-${i} input:checked`).map((x) => x.value) })).filter((f) => f.col);
+    return {
+      sample_type: v("st-type"), mapping, filters,
+      vars: $$('#stats-options input[name="var"]:checked').map((i) => i.value),
+      desc: on("st-desc"), compare: on("st-compare"), factors: $$('#stats-options input[name="factor"]:checked').map((i) => i.value), posthoc: on("st-posthoc"),
+      twoway: on("st-tw") && v("st-tw-a") && v("st-tw-b") ? [v("st-tw-a"), v("st-tw-b")] : null,
+      chi: on("st-chi") && v("st-chi-a") && v("st-chi-b") ? [v("st-chi-a"), v("st-chi-b")] : null,
+      regress: on("st-reg") ? v("st-reg-x") || null : null,
+      corr: on("st-corr"), corr_method: v("st-corr-m"), pca: on("st-pca"), niche: on("st-niche"), outliers: on("st-out"),
+      xy: [v("st-x"), v("st-y")], ellipse: on("st-ell"), color_by: v("st-color") || null,
+      qc: on("st-qc") && v("st-qc-col") ? { col: v("st-qc-col"), min: Number(v("st-qc-min")), max: Number(v("st-qc-max")) } : null,
+      offset: on("st-off") && v("st-off-a") && v("st-off-b") ? [v("st-off-a"), v("st-off-b")] : null,
+      lmwl: on("st-lmwl") && v("st-lmwl-o") && v("st-lmwl-h") ? [v("st-lmwl-o"), v("st-lmwl-h")] : null,
+      c3c4: on("st-c34") ? v("st-c34-col") || null : null, alpha: Number(v("st-alpha") || 0.05),
+    };
+  }
+
   async function runStats() {
-    const rows = stats.loader.rows(); const box = $("#stats-results");
-    if (!rows.length) { toast(t("err_need_data")); return; }
-    const vars = $$('#stats-options input[name="var"]:checked').map((i) => i.value);
-    if (!vars.length) { toast(t("err_need_vars")); return; }
-    const opts = { vars, group: $("#st-group").value || null, xy: [$("#st-x").value, $("#st-y").value], corr: $("#st-corr").value,
-      alpha: Number($("#st-alpha").value), pca: $("#st-pca").checked, ellipse: $("#st-ell").checked, lang: LANG.cur };
+    const rows = stats.loader.rows(); const box = $("#stats-out");
+    if (!rows.length || !stats.prof) { toast(t("err_need_data")); return; }
+    const S = statsState();
+    if (!S.vars.length) { toast(t("err_need_vars")); return; }
+    const opts = Object.assign({}, S, { roles: S.mapping, id_col: stats.prof.id_col, lang: LANG.cur });
     const btn = $("#stats-run"); btn.disabled = true; btn.textContent = t("running");
     const t0 = performance.now();
     try {
@@ -215,15 +300,36 @@
     try { const r = await fetch("../scripts/dietmix/data/basemap_neasia.json"); iso.basemap = r.ok ? await r.json() : null; } catch (e) { iso.basemap = null; }
     return iso.basemap;
   }
+  const ISO_KEYS = ["auto", "d18O_water", "d18O_carb", "d18O_phos", "d13C_coll", "d13C_carb", "d15N_coll", "d34S_coll", "d2H_water", "sr", "other"];
+  function guessIso(c) {
+    const s = String(c || "").toLowerCase().replace(/\s/g, "");
+    if (/87sr|sr87/.test(s)) return "sr";
+    const carb = /carb|탄산|apatite|enamel|법랑|인회석|vpdb/.test(s), phos = /phos|인산/.test(s);
+    if (/18o/.test(s)) return carb ? "d18O_carb" : phos ? "d18O_phos" : "d18O_water";
+    if (/13c/.test(s)) return /carb|탄산|apatite|enamel|법랑|인회석/.test(s) ? "d13C_carb" : "d13C_coll";
+    if (/15n/.test(s)) return "d15N_coll";
+    if (/34s/.test(s)) return "d34S_coll";
+    if (/2h|^dd|^δd/.test(s)) return "d2H_water";
+    return "other";
+  }
   function buildIsoForm(rows) {
+    const cols = rows.length ? Object.keys(rows[0]) : [];
     const nums = numericCols(rows), cats = categoricalCols(rows, nums);
-    const latC = nums.find((c) => /^(위도|lat|latitude|y)$/i.test(c.trim())) || nums.find((c) => /위도|lat/i.test(c)) || "";
-    const lonC = nums.find((c) => /^(경도|lon|lng|long|longitude|x)$/i.test(c.trim())) || nums.find((c) => /경도|lon/i.test(c)) || "";
+    const latC = cols.find((c) => /^(위도|lat|latitude|y)$/i.test(c.trim())) || cols.find((c) => /위도|lat/i.test(c)) || "";
+    const lonC = cols.find((c) => /^(경도|lon|lng|long|longitude|x)$/i.test(c.trim())) || cols.find((c) => /경도|lon/i.test(c)) || "";
+    const gpsC = cols.find((c) => /gps|좌표|coord/i.test(c)) || "";
+    const mode = latC && lonC ? "two" : gpsC ? "gps" : "two";
     const valC = nums.find((c) => c !== latC && c !== lonC && ISO_RE.test(c.replace(/\s/g, ""))) || nums.find((c) => c !== latC && c !== lonC) || "";
     $("#iso-options").innerHTML = `
-      <div class="row2"><div><label data-i18n="lat"></label><select id="is-lat">${nums.map((c) => opt(c, c, c === latC)).join("")}</select></div>
-      <div><label data-i18n="lon"></label><select id="is-lon">${nums.map((c) => opt(c, c, c === lonC)).join("")}</select></div></div>
+      <label data-i18n="coord_mode"></label><select id="is-cmode">${opt("two", t("coord_two"), mode === "two")}${opt("gps", t("coord_gps"), mode === "gps")}</select>
+      <div id="is-two" class="row2"><div><label data-i18n="lat"></label><select id="is-lat">${cols.map((c) => opt(c, c, c === latC)).join("")}</select></div>
+      <div><label data-i18n="lon"></label><select id="is-lon">${cols.map((c) => opt(c, c, c === lonC)).join("")}</select></div></div>
+      <div id="is-gpsbox"><label data-i18n="gps_col"></label><select id="is-gps">${cols.map((c) => opt(c, c, c === gpsC)).join("")}</select></div>
+      <p class="small muted" data-i18n="gps_hint"></p>
       <label data-i18n="value"></label><select id="is-val">${nums.map((c) => opt(c, c, c === valC)).join("")}</select>
+      <div class="row2"><div><label data-i18n="iso_isotope"></label><select id="is-iso">${ISO_KEYS.map((k) => opt(k, t("iso_" + k), k === "auto")).join("")}</select></div>
+      <div id="is-convbox"><label data-i18n="iso_convert"></label><select id="is-conv"></select></div></div>
+      <p class="small muted" id="is-isonote"></p>
       <label data-i18n="subset"></label><div class="row2"><select id="is-scol">${opt("", t("none"))}${cats.map((c) => opt(c)).join("")}</select><select id="is-sval"></select></div>
       <label data-i18n="method"></label><select id="is-method">${opt("ok", t("m_ok"), true)}${opt("uk", t("m_uk"))}${opt("idw", t("m_idw"))}</select>
       <div class="row2"><div><label data-i18n="vg_model"></label><select id="is-model">${opt("auto", t("auto"), true)}${opt("spherical", "spherical")}${opt("exponential", "exponential")}${opt("gaussian", "gaussian")}</select></div>
@@ -239,10 +345,22 @@
     const scol = $("#is-scol"), sval = $("#is-sval");
     const fillVals = () => { const c = scol.value; sval.innerHTML = c ? [...new Set(rows.map((r) => String(r[c]).trim()).filter(Boolean))].map((v) => opt(v)).join("") : ""; sval.disabled = !c; };
     scol.addEventListener("change", fillVals); fillVals();
+    const cm = () => { const g = $("#is-cmode").value === "gps"; $("#is-two").hidden = g; $("#is-gpsbox").hidden = !g; };
+    $("#is-cmode").addEventListener("change", cm); cm();
+    const isoUpd = () => {
+      const k = $("#is-iso").value === "auto" ? guessIso($("#is-val").value) : $("#is-iso").value;
+      const conv = k === "d18O_carb" ? ["", "carb_vsmow", "carb_dw"] : k === "d18O_phos" ? ["", "phos_dw"] : [""];
+      $("#is-conv").innerHTML = conv.map((c) => opt(c, t(c ? "conv_" + c : "conv_none"))).join("");
+      $("#is-convbox").hidden = conv.length < 2;
+      $("#is-isonote").textContent = $("#is-iso").value === "auto" ? `→ ${t("iso_" + k)}` : "";
+    };
+    $("#is-iso").addEventListener("change", isoUpd); $("#is-val").addEventListener("change", isoUpd); isoUpd();
   }
   function isoOpts() {
     const num = (id) => { const v = $(id).value; return v === "" ? null : Number(v); };
-    return { lat: $("#is-lat").value, lon: $("#is-lon").value, value: $("#is-val").value, method: $("#is-method").value, model: $("#is-model").value,
+    const gps = $("#is-cmode").value === "gps";
+    return { lat: gps ? null : $("#is-lat").value, lon: gps ? null : $("#is-lon").value, gps: gps ? $("#is-gps").value : null,
+      value: $("#is-val").value, isotope: $("#is-iso").value, convert: $("#is-conv").value || null, method: $("#is-method").value, model: $("#is-model").value,
       idw_power: num("#is-pow") || 2, nugget: num("#is-nug"), sill: num("#is-sill"), range_km: num("#is-range"), mask: $("#is-mask").value,
       buffer_km: num("#is-buf") ?? 50, ncols: Number($("#is-res").value), perms: Number($("#is-perm").value), cmap: $("#is-cmap").value, lang: LANG.cur };
   }
@@ -251,10 +369,10 @@
     if (!rows.length) { toast(t("err_need_data")); return; }
     const sc = $("#is-scol").value; if (sc) { const sv = $("#is-sval").value; rows = rows.filter((r) => String(r[sc]).trim() === sv); }
     const opts = isoOpts();
-    const bm = await basemapJson(); if (bm) opts.basemap = bm;
     const btn = $("#iso-run"); btn.disabled = true; btn.textContent = t("running");
     const t0 = performance.now();
     try {
+      const bm = await basemapJson(); if (bm) opts.basemap = bm;
       const res = await PY.run("isoscape", { records: rows, opts });
       iso.last = res; iso.cmap = opts.cmap; iso.valueCol = opts.value; iso.method = opts.method; renderResults(box, res, "iso"); drawIsoMap(res);
       toast(t("done_in", { s: ((performance.now() - t0) / 1000).toFixed(1) }));
@@ -300,13 +418,13 @@
     iso.overlay = L.imageOverlay(cv.toDataURL(), g.bounds, { opacity: Number(($("#mp-op") || {}).value || 0.75), interactive: false }).addTo(map);
     iso.overlay.getElement && iso.overlay.getElement() && (iso.overlay.getElement().style.imageRendering = "pixelated");
     if (iso.pts) iso.pts.remove();
-    const label = res.data.label;
+    const label = res.data.label, dec = res.data.decimals ?? 3;
     iso.pts = L.layerGroup(res.data.points.map((p) => L.circleMarker([p.lat, p.lon], { radius: 5, weight: 1, color: "#1a1b1d", fillColor: `rgb(${lutColor(iso.cmap || "viridis", (p.v - g.vmin) / (g.vmax - g.vmin || 1)).join(",")})`, fillOpacity: 1 })
-      .bindPopup(`<b>${esc(label)}</b>: ${p.v.toFixed(3)}<br>${LANG.cur === "en" ? "LOO residual" : "LOO 잔차"}: ${p.res.toFixed(3)}<br>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}<br><a href="https://earth.google.com/web/@${p.lat},${p.lon},300a,20000d,35y,0h,0t,0r" target="_blank" rel="noopener">${t("open_earth")}</a>`)));
+      .bindPopup(`<b>${esc(label)}</b>: ${p.v.toFixed(dec)}<br>${LANG.cur === "en" ? "LOO residual" : "LOO 잔차"}: ${p.res.toFixed(dec + 1)}<br>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}<br><a href="https://earth.google.com/web/@${p.lat},${p.lon},300a,20000d,35y,0h,0t,0r" target="_blank" rel="noopener">${t("open_earth")}</a>`)));
     if (!$("#mp-pts") || $("#mp-pts").checked) iso.pts.addTo(map);
     if (iso.legend) iso.legend.remove();
     iso.legend = L.control({ position: "bottomright" });
-    iso.legend.onAdd = () => { const d = L.DomUtil.create("div", "legend"); const st = CMAPS[cm]; d.innerHTML = `<b>${esc(which === "se" ? t("show_se") : label)}</b><div class="bar" style="background:linear-gradient(90deg,${st.join(",")})"></div><div class="ends"><span>${lo.toFixed(2)}</span><span>${hi.toFixed(2)}</span></div>`; return d; };
+    iso.legend.onAdd = () => { const d = L.DomUtil.create("div", "legend"); const st = CMAPS[cm]; d.innerHTML = `<b>${esc(which === "se" ? t("show_se") : label)}</b><div class="bar" style="background:linear-gradient(90deg,${st.join(",")})"></div><div class="ends"><span>${lo.toFixed(dec)}</span><span>${hi.toFixed(dec)}</span></div>`; return d; };
     iso.legend.addTo(map);
     map.fitBounds(g.bounds, { padding: [10, 10] });
     setTimeout(() => map.invalidateSize(), 50);
@@ -366,7 +484,7 @@
     LANG.cur = l; store.set("wb.lang", l);
     $$(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
     applyI18n();
-    if (stats.loader && stats.loader.rows().length) buildStatsForm(stats.loader.rows());
+    if (stats.prof && stats.loader.rows().length) { const S = statsState(); PY.run("profile", { records: stats.loader.rows(), opts: { sheet: stats.loader.sheet || "", sample_type: S.sample_type, lang: l } }).then((P) => { stats.prof = P; buildStatsForm(P, S); }).catch(() => {}); }
     if (iso.loader && iso.loader.rows().length) buildIsoForm(iso.loader.rows());
     if (loadRegistry.done) loadRegistry();
     PY.set(PY.state);
@@ -377,7 +495,7 @@
     $$(".tabs button").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.tab; }));
     window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
     stats.loader = new Loader($("#stats-loader"), { example: "examples/stats_example.xlsx" });
-    stats.loader.onchange = buildStatsForm;
+    stats.loader.onchange = () => profileStats(null);
     iso.loader = new Loader($("#iso-loader"), { example: "examples/isoscape_example.xlsx" });
     iso.loader.onchange = buildIsoForm;
     $("#stats-run").addEventListener("click", runStats);

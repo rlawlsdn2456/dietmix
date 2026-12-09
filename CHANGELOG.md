@@ -1,5 +1,26 @@
 # Changelog
 
+## Workbench 0.2.0 (2026-12-09)
+
+- **Statistics: sample types and conditions.**
+  - Choose the sample type (human, animal, plant, water, organic matter, other). It is detected from the material column, the sheet name and the columns.
+  - Map condition columns for each type, e.g. site, region, absolute date, period, culture, sex, age and pathology for humans; species, subspecies, sex, age, domestic/wild and element for animals.
+  - Up to three row filters.
+- **Statistics: more analyses to choose from.**
+  - Group comparisons for several conditions at once, with post hoc tests.
+  - Two-way ANOVA (Type II, interaction plot); cross-tabulation (χ², Fisher, Cramér's V).
+  - Regression and Spearman on a continuous condition (date, age, depth, altitude).
+  - Isotopic niche areas (SEA, SEAc, TA) and SEAc overlap; outlier check.
+  - Collagen C:N screening; Δ13C carbonate − collagen; meteoric water line and d-excess; C3/C4 classes.
+- **Recommended analyses.** Loading data runs a profile (`wb_profile.py`) that recommends analyses with reasons, based on sample type, mapped conditions, group sizes, normality, crossed vs nested factors and available isotopes. The recommendations are pre-set in the form.
+- **Isoscapes: isotope and material.** Choose δ18O water/carbonate/phosphate, δ13C collagen/carbonate, δ15N, δ34S, δ2H or 87Sr/86Sr; they are detected from column names such as `d13C_콜라겐`, `d18O_탄산염_VPDB`. Each comes with interpretation notes.
+- **Isoscapes: conversions.** VPDB→VSMOW (Coplen et al. 1983); carbonate→drinking water (Chenery et al. 2012); phosphate→drinking water (Daux et al. 2008).
+- **Isoscapes: GPS input.** Latitude/longitude columns, one GPS column ("lat, lon" as copied from Google Maps) or degrees-minutes-seconds text; swapped latitude and longitude are detected.
+- **New example workbooks.**
+  - `stats_example.xlsx`: synthetic sheets for every sample type, plus the published human collagen data.
+  - `isoscape_example.xlsx`: synthetic collagen, enamel carbonate and precipitation sheets in three coordinate formats, a GPS guide and a blank template.
+- Isotope labels now show the material, e.g. δ¹³C 콜라겐 (‰), δ¹⁸O carbonate (‰ VPDB).
+
 ## Workbench 0.1.0 (2026-12-09)
 
 - **Archaeo-Science Workbench (`workbench/`), phase 1.** The dietmix engine itself is unchanged (0.4.0). A second browser app at https://rlawlsdn2456.github.io/dietmix/workbench/, in Korean and English, with analyses in Python inside the browser (Pyodide 0.27.7).

@@ -21,6 +21,7 @@ centroid (x = R·Δλ·cos φ0, y = R·Δφ), accurate to a few per cent over re
 from __future__ import annotations
 
 import math
+import re
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -31,10 +32,120 @@ from scipy.spatial import ConvexHull, cKDTree
 import matplotlib.pyplot as plt
 from matplotlib.path import Path
 
-from wb_common import (INK2, MUTED, fig_out, numeric, pretty_var, table, to_frame, tr)
+from wb_common import (INK2, MUTED, fig_out, iso_info, numeric, pretty_var, set_lang, table, to_frame, tr)
 
 R_EARTH = 6371.0088
 MODELS = ("spherical", "exponential", "gaussian")
+
+
+# ----------------------------------------------------------------------------- isotopes and coordinates
+# Which isotope / material the value column holds. Sets the label, unit, decimals and interpretation notes.
+ISOTOPES = {
+    "d18O_water": {"ko": "δ¹⁸O 물(강수·지하수)", "en": "δ¹⁸O water (precipitation, groundwater)", "unit": "‰ VSMOW", "dec": 2},
+    "d18O_carb": {"ko": "δ¹⁸O 탄산염(법랑질·뼈 인회석)", "en": "δ¹⁸O carbonate (enamel, bone apatite)", "unit": "‰ VPDB", "dec": 2},
+    "d18O_phos": {"ko": "δ¹⁸O 인산염(법랑질·뼈)", "en": "δ¹⁸O phosphate (enamel, bone)", "unit": "‰ VSMOW", "dec": 2},
+    "d13C_coll": {"ko": "δ¹³C 콜라겐", "en": "δ¹³C collagen", "unit": "‰ VPDB", "dec": 2},
+    "d13C_carb": {"ko": "δ¹³C 탄산염(법랑질·뼈 인회석)", "en": "δ¹³C carbonate (enamel, bone apatite)", "unit": "‰ VPDB", "dec": 2},
+    "d15N_coll": {"ko": "δ¹⁵N 콜라겐", "en": "δ¹⁵N collagen", "unit": "‰ AIR", "dec": 2},
+    "d34S_coll": {"ko": "δ³⁴S 콜라겐", "en": "δ³⁴S collagen", "unit": "‰ VCDT", "dec": 2},
+    "d2H_water": {"ko": "δ²H 물", "en": "δ²H water", "unit": "‰ VSMOW", "dec": 1},
+    "sr": {"ko": "⁸⁷Sr/⁸⁶Sr", "en": "⁸⁷Sr/⁸⁶Sr", "unit": "", "dec": 5},
+}
+ISO_NOTES = {
+    "d13C_coll": ("콜라겐 δ¹³C는 주로 단백질 섭취원을 반영합니다. 지역 기저값 지도로 쓰려면 같은 종(예: 초식동물)·같은 조직만 넣으세요. 탄산염 δ¹³C와 섞지 마세요.",
+                  "Collagen δ¹³C mainly reflects dietary protein. For a baseline map use one species (e.g. herbivores) and one tissue, and do not mix with carbonate δ¹³C."),
+    "d13C_carb": ("탄산염(인회석) δ¹³C는 탄수화물·지방을 포함한 전체 식단을 반영하며 콜라겐 δ¹³C보다 대체로 높습니다. 법랑질과 뼈 인회석을 섞지 말고, 뼈 인회석은 속성변질 여부를 확인하세요.",
+                  "Carbonate (apatite) δ¹³C reflects the whole diet and is usually higher than collagen δ¹³C. Do not mix enamel and bone apatite, and check bone apatite for diagenesis."),
+    "d15N_coll": ("δ¹⁵N은 영양단계마다 약 3–5‰ 높아지므로 사람·육식동물·초식동물을 섞으면 공간 차이가 아니라 식단 차이가 지도에 나타납니다. 같은 종·같은 영양단계만 보간하세요.",
+                  "δ¹⁵N rises by about 3–5‰ per trophic level; mixing humans, carnivores and herbivores maps diet, not place. Interpolate one species or trophic level only."),
+    "d18O_carb": ("탄산염 δ¹⁸O(VPDB)는 음용수 δ¹⁸O로 변환해 강수 아이소스케이프와 비교할 수 있지만, 변환식의 예측오차가 ±1‰ 이상이라는 점을 함께 보고하세요(Pollard et al. 2011).",
+                  "Carbonate δ¹⁸O (VPDB) can be converted to drinking water to compare with precipitation isoscapes; report the conversion error of ±1‰ or more (Pollard et al. 2011)."),
+    "d18O_phos": ("인산염 δ¹⁸O는 음용수로 변환할 수 있습니다(Daux et al. 2008). 변환식의 오차를 함께 보고하세요.",
+                  "Phosphate δ¹⁸O can be converted to drinking water (Daux et al. 2008); report the conversion error."),
+    "sr": ("⁸⁷Sr/⁸⁶Sr 기저 지도는 생물이 이용 가능한 Sr(식물·토양 침출액·소형 동물)로 만드는 것이 좋습니다. 지질도와 함께 해석하세요.",
+           "Build ⁸⁷Sr/⁸⁶Sr baselines from bioavailable Sr (plants, soil leachates, small animals) and read them with the geological map."),
+}
+# Conversions: (label key, function, citation)
+CONVERSIONS = {
+    "carb_vsmow": ("δ¹⁸O 탄산염 (‰ VSMOW)", "δ¹⁸O carbonate (‰ VSMOW)", lambda x: 1.03091 * x + 30.91,
+                   "VPDB→VSMOW: δ = 1.03091 × δ(VPDB) + 30.91 (Coplen et al. 1983)"),
+    "carb_dw": ("추정 음용수 δ¹⁸O (‰ VSMOW)", "estimated drinking-water δ¹⁸O (‰ VSMOW)", lambda x: 1.590 * (1.03091 * x + 30.91) - 48.634,
+                "δ¹⁸O(dw) = 1.590 × δ¹⁸O(carbonate, VSMOW) − 48.634 (Chenery et al. 2012); VPDB→VSMOW (Coplen et al. 1983)"),
+    "phos_dw": ("추정 음용수 δ¹⁸O (‰ VSMOW)", "estimated drinking-water δ¹⁸O (‰ VSMOW)", lambda x: 1.54 * x - 33.72,
+                "δ¹⁸O(dw) = 1.54 × δ¹⁸O(phosphate) − 33.72 (Daux et al. 2008)"),
+}
+
+
+def guess_isotope(col: str) -> str:
+    info = iso_info(col) or {}
+    el, mass, mat = info.get("element"), info.get("mass"), info.get("material")
+    if info.get("ratio"):
+        return "sr"
+    if el == "O":
+        return {"carbonate": "d18O_carb", "phosphate": "d18O_phos"}.get(mat, "d18O_water")
+    if el == "C":
+        return "d13C_carb" if mat == "carbonate" else "d13C_coll"
+    if el == "N":
+        return "d15N_coll"
+    if el == "S":
+        return "d34S_coll"
+    if el == "H":
+        return "d2H_water"
+    return "other"
+
+
+_HEMI_NEG = ("S", "W", "남위", "서경")
+_DMS_NUM = re.compile(r"[-+]?\d+(?:\.\d+)?")
+
+
+def parse_coord(v) -> float:
+    """One coordinate: 35.2287, '35°13'43.3\"N', '35 13 43.3', '북위 35도 13분 43초', '128:53:21.8E'."""
+    if v is None:
+        return float("nan")
+    if isinstance(v, (int, float, np.integer, np.floating)):
+        return float(v)
+    s = str(v).strip()
+    if re.fullmatch(r"[-+]?\d+,\d+", s):  # decimal comma: 35,2287
+        s = s.replace(",", ".")
+    if not s:
+        return float("nan")
+    nums = [float(x) for x in _DMS_NUM.findall(s)]
+    if not nums:
+        return float("nan")
+    d = abs(nums[0]) + (nums[1] / 60 if len(nums) > 1 else 0) + (nums[2] / 3600 if len(nums) > 2 else 0)
+    up = s.upper()
+    neg = nums[0] < 0 or any(h in s for h in ("남위", "서경")) or bool(re.search(r"[0-9\"″'′°\s]([SW])\s*$", up)) or up.startswith(("S", "W"))
+    return -d if neg else d
+
+
+def parse_gps(v):
+    """'lat, lon' as copied from Google Maps, or a DMS pair such as 35°13'43.3"N 128°53'21.8"E. Returns (lat, lon)."""
+    if v is None:
+        return float("nan"), float("nan")
+    s = str(v).strip()
+    if not s:
+        return float("nan"), float("nan")
+    parts = None
+    if re.search(r"[°º'′\"″]|[NSEW]\s*$|북위|동경", s, re.I):
+        k = re.search(r"(?<=[0-9\"″'′°\s])[NS](?=[\s,;]|$)", s, re.I)
+        if k:
+            parts = [s[:k.end()], s[k.end():]]
+        elif "동경" in s or "서경" in s:
+            i = s.find("동경") if "동경" in s else s.find("서경")
+            parts = [s[:i], s[i:]]
+    if parts is None:
+        nums = _DMS_NUM.findall(s)
+        if len(nums) == 2:
+            parts = nums
+        elif len(nums) in (4, 6):
+            h = len(nums) // 2
+            parts = [" ".join(nums[:h]), " ".join(nums[h:])]
+        elif re.search(r"[;,]", s):
+            parts = re.split(r"[;,]", s, maxsplit=1)
+        else:
+            return float("nan"), float("nan")
+    lat, lon = parse_coord(parts[0]), parse_coord(parts[1].strip(" ,;"))
+    return lat, lon
 
 
 # ----------------------------------------------------------------------------- geometry
@@ -377,16 +488,52 @@ def fig_map(glon, glat, grid, lon, lat, z, lines, title, cbar_label, cmap, lang,
 # ----------------------------------------------------------------------------- main
 def run(records: List[dict], opts: dict) -> dict:
     lang = opts.get("lang", "ko")
+    set_lang(lang)
     df = to_frame(records)
-    cols = {k: opts.get(k) for k in ("lat", "lon", "value")}
-    for k, c in cols.items():
-        if not c or c not in df.columns:
-            raise ValueError(tr(lang, f"'{k}' 열을 고르세요.", f"Choose the '{k}' column."))
-    lat = numeric(df[cols["lat"]]).values
-    lon = numeric(df[cols["lon"]]).values
-    val = numeric(df[cols["value"]]).values
-    ok = np.isfinite(lat) & np.isfinite(lon) & np.isfinite(val) & (np.abs(lat) <= 90) & (np.abs(lon) <= 180)
+    vcol = opts.get("value")
+    if not vcol or vcol not in df.columns:
+        raise ValueError(tr(lang, "값(동위원소) 열을 고르세요.", "Choose the value (isotope) column."))
     notes = []
+    gps = opts.get("gps")
+    if gps:
+        if gps not in df.columns:
+            raise ValueError(tr(lang, "GPS 열을 고르세요.", "Choose the GPS column."))
+        ll = [parse_gps(v) for v in df[gps].values]
+        lat = np.array([a for a, _ in ll], float)
+        lon = np.array([b for _, b in ll], float)
+    else:
+        for k in ("lat", "lon"):
+            if not opts.get(k) or opts.get(k) not in df.columns:
+                raise ValueError(tr(lang, f"'{k}' 열을 고르세요.", f"Choose the '{k}' column."))
+        lat = np.array([parse_coord(v) for v in df[opts["lat"]].values], float)
+        lon = np.array([parse_coord(v) for v in df[opts["lon"]].values], float)
+    fin = np.isfinite(lat) & np.isfinite(lon)
+    if fin.sum() and np.mean(np.abs(lat[fin]) > 90) > 0.5 and np.all(np.abs(lon[fin]) <= 90):
+        lat, lon = lon, lat
+        notes.append(tr(lang, "위도와 경도가 바뀌어 있는 것 같아 서로 바꿨습니다.", "Latitude and longitude looked swapped and were exchanged."))
+    val = numeric(df[vcol]).values
+
+    # isotope / material and optional conversion
+    iso_key = opts.get("isotope") or "auto"
+    if iso_key == "auto":
+        iso_key = guess_isotope(vcol)
+    meta = ISOTOPES.get(iso_key)
+    if meta:
+        label = meta["en" if lang == "en" else "ko"] + (f" ({meta['unit']})" if meta["unit"] else "")
+        unit, dec = (meta["unit"].split(" ")[0] if meta["unit"] else ""), meta["dec"]
+    else:
+        label, dec = pretty_var(vcol), 3
+        unit = "‰" if "‰" in label else ""
+    conv = opts.get("convert") or ""
+    if conv in CONVERSIONS:
+        ko_l, en_l, fn, cite = CONVERSIONS[conv]
+        val = fn(val)
+        label = en_l if lang == "en" else ko_l
+        notes.append(tr(lang, f"변환: {cite}", f"Converted: {cite}"))
+    if iso_key in ISO_NOTES:
+        notes.append(ISO_NOTES[iso_key][1 if lang == "en" else 0])
+
+    ok = np.isfinite(lat) & np.isfinite(lon) & np.isfinite(val) & (np.abs(lat) <= 90) & (np.abs(lon) <= 180)
     if (~ok).sum():
         notes.append(tr(lang, f"좌표나 값이 없는 {int((~ok).sum())}행 제외", f"{int((~ok).sum())} rows without coordinates or value excluded"))
     pts = pd.DataFrame({"lat": lat[ok], "lon": lon[ok], "v": val[ok]})
@@ -398,8 +545,6 @@ def run(records: List[dict], opts: dict) -> dict:
     n = len(pts)
     if n < 5:
         raise ValueError(tr(lang, "좌표가 다른 지점이 5개 이상 필요합니다.", "At least 5 distinct locations are needed."))
-    label = pretty_var(cols["value"])
-    unit = "‰" if "‰" in label else ""
     lat0, lon0 = float(pts.lat.mean()), float(pts.lon.mean())
     x, y = project(pts.lon.values, pts.lat.values, lon0, lat0)
     xy = np.column_stack([x, y])
@@ -597,7 +742,7 @@ def run(records: List[dict], opts: dict) -> dict:
                               "nrows": nrows, "ncols": ncols, "pred": _fl(pred), "se": _fl(se) if method != "idw" else None,
                               "vmin": float(np.nanmin(pred)), "vmax": float(np.nanmax(pred))},
                      "points": [{"lat": float(a), "lon": float(b), "v": float(c), "res": float(d)} for a, b, c, d in zip(pts.lat, pts.lon, z, res_cv)],
-                     "asc": asc, "asc_se": asc_se, "label": label}}
+                     "asc": asc, "asc_se": asc_se, "label": label, "decimals": dec, "isotope": iso_key}}
 
 
 def _fl(a):

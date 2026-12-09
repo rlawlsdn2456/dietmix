@@ -6,12 +6,45 @@
 
 ## 탭 구성 (1단계)
 
-| 탭 | 하는 일 | 예제 |
-|---|---|---|
-| **통계·시각화** | 기술통계(정규성 Shapiro), 집단 비교(Levene, Student/Welch t + Hedges g, Mann–Whitney + 순위이연 r, ANOVA + η², Welch ANOVA, Kruskal–Wallis + ε²), 사후검정(Games–Howell, Dunn–Holm), 상관(Pearson/Spearman, Holm 보정), PCA(표준화, 바이플롯·스크리), 산점도(95% 타원), 상자그림 | `examples/stats_example.xlsx` (연해주·아무르·한반도 인골 콜라겐, 공개 문헌) |
-| **아이소스케이프** | 정규/보편 크리깅(OK/UK), IDW, 변이도 자동 적합(구형·지수·가우스, Cressie 가중최소제곱), 순열 포락선, Moran's I(원값·교차검증 잔차, 순열 p), 일개체제외 교차검증(ME·MAE·RMSE·R²·RMSSE)과 방법 비교, 볼록껍질+완충/육지 마스크 | `examples/isoscape_example.xlsx` (**모의자료**) |
-| **식단(MixSIAR)** | 상위 폴더의 dietmix 앱으로 연결 | — |
-| **공개 자료실** | 출처가 공개된 자료 목록. '분석에 쓰기'로 바로 불러오기. 등록 신청은 GitHub 이슈 양식 | `registry/index.json` |
+### 통계·시각화
+1. **시료 성격**을 고릅니다: 인골·치아 / 동물뼈·치아 / 식물 / 물 / 유기물(토양·퇴적물·잔존물) / 기타. 시료유형 열, 시트 이름, 열 구성으로 자동 판별하고 바꿀 수 있습니다.
+2. **조건 열**을 지정합니다(열 이름으로 자동 지정, 직접 바꿀 수 있음).
+   - 인골: 유적, 지역, 절대연대, 시대, 문화, 성별, 연령, 기타(질병·병리), 부위
+   - 동물: 종, 세부·아종, 성별, 연령, 가축·야생, 부위, 유적, 지역, 시대, 절대연대
+   - 식물: 분류군, 부위, 탄화 여부, 광합성 경로(C3/C4), 유적, 지역, 시대, 절대연대
+   - 물: 수원, 지역, 채수 시기, 고도 · 유기물: 시료 종류, 유적, 층위, 깊이, 시대, 절대연대
+3. **행 필터**(최대 3개)로 일부만 분석합니다(예: 성별 = 여, 연령대 = 성인).
+4. **분석 항목**을 고릅니다.
+   - 기술통계·정규성
+   - 여러 조건별 집단 비교(모수·비모수, 효과크기)와 사후검정(Games–Howell, Dunn–Holm)
+   - 이원분산분석(Type II, 상호작용 그림)
+   - 교차표 검정(카이제곱, Fisher, Cramér's V)
+   - 연속 조건(연대·연령·깊이·고도)에 따른 회귀와 Spearman
+   - 상관(Holm 보정), PCA
+   - 동위원소 니치 면적 SEA·SEAc·TA와 SEAc 중첩
+   - 이상치 점검(Tukey)
+   - 특수 분석: 콜라겐 C:N 품질 기준, Δ¹³C(탄산염 − 콜라겐), 천수선(LMWL)·d-excess, C₃·C₄ 구분
+5. **권장 분석:** 자료를 넣으면 시료 성격, 조건 열, 집단 크기, 정규성을 보고 권장 분석과 그 이유를 결과 칸 위에 보여 주고, 왼쪽 설정에 미리 반영합니다.
+
+예제 `examples/stats_example.xlsx`의 시트는 다음과 같습니다.
+- 인골·동물·식물·물·유기물 시트: 각각 **모의자료**입니다. 시트를 바꾸면 시료 성격과 권장 분석이 바뀝니다.
+- `실제_인골(문헌)`: 연해주·아무르·한반도 인골 콜라겐의 공개 문헌 자료입니다.
+
+### 아이소스케이프
+- **동위원소·재료:** δ¹⁸O 물, δ¹⁸O 탄산염(VPDB), δ¹⁸O 인산염, δ¹³C 콜라겐, δ¹³C 탄산염, δ¹⁵N 콜라겐, δ³⁴S, δ²H, ⁸⁷Sr/⁸⁶Sr 중에서 고릅니다. 열 이름(`d13C_콜라겐`, `d13C_탄산염`, `d18O_탄산염_VPDB` 등)으로 자동 판별하며, 재료별 해석 주의를 함께 보여 줍니다.
+- **변환:** 탄산염 δ¹⁸O를 VPDB에서 VSMOW로 바꾸거나(Coplen et al. 1983), 탄산염·인산염 δ¹⁸O를 음용수 δ¹⁸O로 바꿉니다(Chenery et al. 2012; Daux et al. 2008).
+- **좌표:** 위도·경도 두 열 또는 GPS 한 열로 넣습니다. 십진수, 도분초(`35°13'43.3"N`, `북위 35도 13분`), 구글 지도에서 복사한 `35.22870, 128.88940`을 모두 읽습니다. 위도·경도가 뒤바뀌었으면 자동으로 바로잡습니다.
+- **분석:** 정규/보편 크리깅과 IDW, 변이도 자동 적합과 순열 포락선, Moran's I, 일개체제외 교차검증, 마스크.
+- **예제** `examples/isoscape_example.xlsx`(모두 모의자료):
+  - `콜라겐`: 위도·경도 두 열. 사람과 초식동물이 섞여 있어 '부분집합'으로 고르는 연습을 할 수 있습니다.
+  - `법랑질_탄산염`: 구글 지도 형식의 GPS 열 하나
+  - `물_강수`: 도분초 표기
+  - `GPS_입력_안내`, `빈_양식`
+
+| 그 밖의 탭 | 하는 일 |
+|---|---|
+| **식단(MixSIAR)** | 상위 폴더의 dietmix 앱으로 연결 |
+| **공개 자료실** | 출처가 공개된 자료 목록. '분석에 쓰기'로 바로 불러오기. 등록 신청은 GitHub 이슈 양식 (`registry/index.json`) |
 
 결과물:
 - 그림: SVG(글자 편집 가능, 나눔고딕), PNG 300 dpi, PDF.
@@ -27,7 +60,7 @@ Pyodide 워커가 파일을 `fetch`하므로 `file://`로는 열리지 않습니
 
 ## 파일 구조
 - `index.html`, `css/`, `js/app.js`(화면), `js/i18n.js`(한/영), `js/pyworker.js`(Pyodide 워커)
-- `py/wb_common.py`, `py/wb_stats.py`, `py/wb_isoscape.py`, `py/wb_api.py`: 분석 코드. 일반 파이썬에서도 그대로 쓸 수 있고, `tests/test_workbench.py`가 검증합니다.
+- `py/wb_common.py`, `py/wb_profile.py`(시료 성격·조건 열·권장 분석), `py/wb_stats.py`, `py/wb_isoscape.py`, `py/wb_api.py`: 분석 코드. 일반 파이썬에서도 그대로 쓸 수 있고, `tests/test_workbench.py`가 검증합니다.
 - `fonts/NanumGothic-Regular.ttf`(SIL OFL 1.1): 그림의 한글 글꼴.
 
 ## 다음 단계(예정)
@@ -36,4 +69,4 @@ MaxEnt/SDM(elapid, PaleoClim 기후층), QGIS 조판관리자 같은 지도 도�
 ---
 
 ## English summary
-A browser workbench for archaeological science data. Analyses run in Python inside the browser (Pyodide), and no data leave the browser. Phase 1 has a **Statistics** tab (descriptive statistics, group tests with effect sizes and post-hoc tests, correlation, PCA, publication figures) and an **Isoscape** tab (ordinary/universal kriging and IDW with fitted variograms, permutation envelopes, Moran's I, leave-one-out cross-validation, land masks, QGIS ASCII-grid, KML and GeoJSON export). A GitHub-based **data registry** lists data sets with published sources; submit new ones with the issue form. Run locally with `python -m http.server` from the repository root.
+A browser workbench for archaeological science data. Analyses run in Python inside the browser (Pyodide), and no data leave the browser. Phase 1 has a **Statistics** tab (sample types — human, animal, plant, water, organic — with their condition columns; row filters; group tests with effect sizes and post-hoc tests for several conditions, two-way ANOVA, cross-tabulation, regression on dates or ages, correlation, PCA, isotopic niche areas (SEAc), outliers, C:N screening, Δ13C carbonate–collagen, meteoric water lines, C3/C4 classes; and recommended analyses for the loaded data) and an **Isoscape** tab (isotope and material choice — δ18O water/carbonate/phosphate, δ13C collagen/carbonate, δ15N, δ34S, δ2H, 87Sr/86Sr — with carbonate/phosphate-to-drinking-water conversions; coordinates as two columns, one GPS column or degrees-minutes-seconds; ordinary/universal kriging and IDW with fitted variograms, permutation envelopes, Moran's I, leave-one-out cross-validation, land masks, QGIS ASCII-grid, KML and GeoJSON export). A GitHub-based **data registry** lists data sets with published sources; submit new ones with the issue form. Run locally with `python -m http.server` from the repository root.

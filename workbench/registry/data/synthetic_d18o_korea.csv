@@ -1,91 +1,71 @@
-﻿지점ID,위도,경도,d18O,시료유형,구분
-SIM001,40.7848,127.4599,-9.1,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM002,41.6143,129.321,-8.73,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM003,34.1229,131.3245,-7.37,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM004,41.3108,128.848,-9.48,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM005,40.6293,126.8526,-9.0,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM006,42.7128,130.7305,-9.73,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM007,40.8282,125.7014,-9.39,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM008,36.3931,126.9673,-6.28,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM009,35.4237,129.1227,-6.48,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM010,40.0626,126.549,-8.68,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM011,39.8885,125.3062,-8.73,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM012,40.9119,129.0869,-7.99,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM013,37.6974,128.3949,-7.55,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM014,38.6802,126.4884,-8.96,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM015,35.3029,127.2414,-4.8,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM016,41.5634,125.9844,-10.16,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM017,36.0772,129.0658,-6.52,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM018,39.7103,127.226,-7.75,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM019,41.1774,125.5022,-10.52,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM020,40.2791,127.6255,-8.94,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM021,34.7805,127.9075,-6.3,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM022,37.5723,127.0434,-8.09,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM023,36.1548,128.838,-6.21,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM024,34.3565,131.2257,-7.42,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM025,42.1041,129.3379,-9.15,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM026,40.8318,129.4616,-8.48,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM027,36.1984,128.4704,-7.29,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM028,37.4345,128.8166,-7.26,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM029,38.8944,126.7975,-8.92,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM030,42.5939,127.7726,-9.3,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM031,40.8708,124.8957,-9.53,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM032,37.9693,127.8331,-7.81,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM033,42.3907,128.4164,-9.13,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM034,37.8402,126.2222,-8.18,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM035,36.4494,128.0488,-6.83,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM036,35.9561,129.0478,-6.61,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM037,34.2559,130.8953,-7.06,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM038,38.6376,126.9706,-8.6,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM039,36.051,128.0084,-6.22,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM040,41.9384,129.69,-9.22,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM041,38.2848,126.5747,-8.54,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM042,40.7657,129.064,-8.14,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM043,40.5185,126.1897,-9.3,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM044,42.3808,126.035,-9.7,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM045,35.1251,126.5343,-7.16,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM046,38.1073,125.3361,-9.53,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM047,42.2901,127.1626,-9.99,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM048,36.1493,127.8178,-6.8,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM049,34.5753,127.3176,-6.52,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM050,42.6691,128.5915,-9.17,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM051,42.3436,130.0914,-10.08,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM052,35.4799,128.1215,-6.0,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM053,39.1105,127.2705,-7.4,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM054,36.867,127.3664,-6.2,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM055,41.2024,125.058,-10.19,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM056,42.2255,125.4918,-9.28,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM057,39.871,127.1341,-8.22,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM058,36.3163,127.9326,-7.03,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM059,38.7981,127.2971,-8.35,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM060,38.3328,125.032,-9.93,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM061,41.3679,124.6741,-10.3,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM062,42.2635,125.0136,-9.99,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM063,42.7998,130.0746,-9.24,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM064,40.8389,128.9259,-7.88,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM065,40.8342,125.2688,-9.97,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM066,38.4535,128.0024,-7.54,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM067,41.6042,127.6322,-10.1,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM068,36.9739,128.9049,-7.13,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM069,37.8832,127.3016,-7.82,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM070,35.4792,126.9461,-6.52,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM071,36.7906,126.658,-6.2,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM072,36.9187,129.2374,-7.44,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM073,42.1802,127.7626,-9.64,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM074,36.4179,128.1551,-7.08,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM075,41.5159,128.9986,-9.29,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM076,41.083,128.1356,-8.7,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM077,39.4026,126.3747,-8.73,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM078,40.402,125.7573,-9.03,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM079,34.028,131.0388,-7.22,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM080,41.0487,128.5745,-8.11,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM081,42.4711,126.1244,-10.07,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM082,39.2384,125.5333,-9.72,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM083,37.7667,128.0629,-7.3,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM084,38.0231,128.6171,-7.69,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM085,42.3261,125.1621,-9.89,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM086,39.6471,127.314,-7.73,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM087,40.7883,129.1329,-8.56,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM088,40.6728,126.2479,-9.19,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM089,36.7691,126.564,-5.99,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
-SIM090,42.374,127.4529,-9.2,모의 강수 (synthetic precipitation),모의자료 / SYNTHETIC
+﻿지점ID,위도(도분초),경도(도분초),d18O,d2H,수원,구분
+P001,"41°10'55.0""N","129°04'44.0""E",-8.4,-55.6,강수(연평균),모의자료 / SYNTHETIC
+P002,"39°20'18.0""N","125°38'43.9""E",-8.31,-54.5,강수(연평균),모의자료 / SYNTHETIC
+P003,"37°17'27.1""N","126°52'30.9""E",-7.99,-51.9,강수(연평균),모의자료 / SYNTHETIC
+P004,"35°45'37.5""N","127°32'49.8""E",-7.8,-52.6,강수(연평균),모의자료 / SYNTHETIC
+P005,"41°10'50.9""N","125°05'00.1""E",-9.81,-66.7,강수(연평균),모의자료 / SYNTHETIC
+P006,"42°46'41.2""N","125°06'19.0""E",-10.21,-71.2,강수(연평균),모의자료 / SYNTHETIC
+P007,"40°49'08.1""N","124°24'24.9""E",-10.14,-71.0,강수(연평균),모의자료 / SYNTHETIC
+P008,"42°17'55.2""N","124°23'57.9""E",-10.18,-69.8,강수(연평균),모의자료 / SYNTHETIC
+P009,"38°26'35.3""N","128°19'43.4""E",-8.06,-50.9,강수(연평균),모의자료 / SYNTHETIC
+P010,"36°31'50.1""N","126°41'58.2""E",-7.51,-47.7,강수(연평균),모의자료 / SYNTHETIC
+P011,"33°13'58.8""N","131°01'39.9""E",-4.7,-26.8,강수(연평균),모의자료 / SYNTHETIC
+P012,"38°11'41.2""N","124°51'38.0""E",-8.38,-53.6,강수(연평균),모의자료 / SYNTHETIC
+P013,"42°01'12.4""N","129°06'01.0""E",-9.12,-58.3,강수(연평균),모의자료 / SYNTHETIC
+P014,"42°43'02.6""N","125°24'35.1""E",-10.29,-72.4,강수(연평균),모의자료 / SYNTHETIC
+P015,"38°52'38.5""N","126°22'36.5""E",-8.03,-54.4,강수(연평균),모의자료 / SYNTHETIC
+P016,"40°48'56.8""N","128°18'32.5""E",-9.3,-59.7,강수(연평균),모의자료 / SYNTHETIC
+P017,"42°56'30.5""N","131°24'51.1""E",-10.3,-71.3,강수(연평균),모의자료 / SYNTHETIC
+P018,"41°51'20.6""N","128°47'23.7""E",-9.81,-65.2,강수(연평균),모의자료 / SYNTHETIC
+P019,"40°04'09.1""N","127°10'45.2""E",-7.58,-49.8,강수(연평균),모의자료 / SYNTHETIC
+P020,"39°52'42.4""N","124°37'53.7""E",-8.86,-58.3,강수(연평균),모의자료 / SYNTHETIC
+P021,"38°27'35.4""N","125°43'31.3""E",-8.64,-56.1,강수(연평균),모의자료 / SYNTHETIC
+P022,"39°10'06.5""N","126°33'03.7""E",-7.67,-51.4,강수(연평균),모의자료 / SYNTHETIC
+P023,"42°30'13.8""N","127°29'45.0""E",-9.47,-61.9,강수(연평균),모의자료 / SYNTHETIC
+P024,"41°19'20.6""N","128°47'40.6""E",-8.93,-60.6,강수(연평균),모의자료 / SYNTHETIC
+P025,"40°00'07.3""N","127°50'11.7""E",-7.85,-50.8,강수(연평균),모의자료 / SYNTHETIC
+P026,"38°50'36.3""N","128°00'29.1""E",-7.88,-51.7,강수(연평균),모의자료 / SYNTHETIC
+P027,"40°44'55.7""N","129°21'22.4""E",-8.51,-55.4,강수(연평균),모의자료 / SYNTHETIC
+P028,"38°59'39.9""N","127°10'16.6""E",-7.72,-49.0,강수(연평균),모의자료 / SYNTHETIC
+P029,"40°40'08.4""N","128°07'48.0""E",-9.06,-61.8,강수(연평균),모의자료 / SYNTHETIC
+P030,"35°38'56.5""N","126°43'43.3""E",-6.79,-40.5,강수(연평균),모의자료 / SYNTHETIC
+P031,"41°55'32.0""N","129°54'08.7""E",-9.4,-63.6,강수(연평균),모의자료 / SYNTHETIC
+P032,"41°17'50.4""N","125°10'59.5""E",-9.85,-66.2,강수(연평균),모의자료 / SYNTHETIC
+P033,"42°40'09.0""N","128°51'11.0""E",-9.82,-65.6,강수(연평균),모의자료 / SYNTHETIC
+P034,"42°24'30.0""N","124°20'27.2""E",-10.07,-69.1,강수(연평균),모의자료 / SYNTHETIC
+P035,"41°33'08.4""N","125°52'27.9""E",-10.33,-70.6,강수(연평균),모의자료 / SYNTHETIC
+P036,"42°01'54.4""N","126°49'33.4""E",-9.66,-63.9,강수(연평균),모의자료 / SYNTHETIC
+P037,"42°33'42.2""N","130°35'32.1""E",-10.09,-70.8,강수(연평균),모의자료 / SYNTHETIC
+P038,"34°30'47.0""N","126°20'15.6""E",-7.17,-45.8,강수(연평균),모의자료 / SYNTHETIC
+P039,"40°51'33.1""N","129°11'39.3""E",-8.46,-52.4,강수(연평균),모의자료 / SYNTHETIC
+P040,"40°54'12.7""N","125°10'43.7""E",-9.54,-65.2,강수(연평균),모의자료 / SYNTHETIC
+P041,"42°34'33.7""N","128°35'47.4""E",-10.07,-66.1,강수(연평균),모의자료 / SYNTHETIC
+P042,"35°35'25.2""N","127°40'07.2""E",-6.87,-41.1,강수(연평균),모의자료 / SYNTHETIC
+P043,"40°06'46.0""N","127°25'27.0""E",-8.0,-50.2,강수(연평균),모의자료 / SYNTHETIC
+P044,"39°56'46.7""N","126°05'47.9""E",-8.9,-57.7,강수(연평균),모의자료 / SYNTHETIC
+P045,"38°46'29.8""N","127°15'56.6""E",-8.36,-55.0,강수(연평균),모의자료 / SYNTHETIC
+P046,"37°56'54.9""N","127°48'40.1""E",-7.75,-49.5,강수(연평균),모의자료 / SYNTHETIC
+P047,"37°04'25.0""N","128°48'44.0""E",-7.6,-46.4,강수(연평균),모의자료 / SYNTHETIC
+P048,"42°46'27.0""N","130°30'21.5""E",-10.83,-76.8,강수(연평균),모의자료 / SYNTHETIC
+P049,"42°46'25.7""N","131°01'34.6""E",-10.34,-68.6,강수(연평균),모의자료 / SYNTHETIC
+P050,"37°28'59.1""N","127°14'24.3""E",-7.21,-46.0,강수(연평균),모의자료 / SYNTHETIC
+P051,"41°50'56.8""N","128°13'14.9""E",-8.41,-52.6,강수(연평균),모의자료 / SYNTHETIC
+P052,"42°25'54.6""N","128°29'58.3""E",-9.59,-62.1,강수(연평균),모의자료 / SYNTHETIC
+P053,"39°37'22.6""N","125°22'24.1""E",-8.11,-51.6,강수(연평균),모의자료 / SYNTHETIC
+P054,"36°56'29.8""N","126°36'21.1""E",-8.35,-53.2,강수(연평균),모의자료 / SYNTHETIC
+P055,"36°40'11.5""N","127°59'42.0""E",-6.82,-43.5,강수(연평균),모의자료 / SYNTHETIC
+P056,"38°28'38.6""N","125°53'27.7""E",-8.36,-53.7,강수(연평균),모의자료 / SYNTHETIC
+P057,"39°10'16.9""N","126°14'21.0""E",-7.75,-49.2,강수(연평균),모의자료 / SYNTHETIC
+P058,"37°42'40.8""N","128°48'11.8""E",-7.58,-47.2,강수(연평균),모의자료 / SYNTHETIC
+P059,"41°42'29.0""N","127°25'39.2""E",-10.08,-66.2,강수(연평균),모의자료 / SYNTHETIC
+P060,"42°50'43.8""N","124°18'11.8""E",-10.11,-68.9,강수(연평균),모의자료 / SYNTHETIC
+P061,"42°21'25.7""N","127°44'13.5""E",-9.44,-64.4,강수(연평균),모의자료 / SYNTHETIC
+P062,"40°55'27.3""N","129°07'33.5""E",-8.62,-57.0,강수(연평균),모의자료 / SYNTHETIC
+P063,"35°24'03.5""N","128°37'09.8""E",-6.56,-40.1,강수(연평균),모의자료 / SYNTHETIC
+P064,"36°11'42.3""N","126°38'32.0""E",-6.62,-41.5,강수(연평균),모의자료 / SYNTHETIC
+P065,"42°46'23.4""N","125°51'06.1""E",-10.74,-73.2,강수(연평균),모의자료 / SYNTHETIC
+P066,"33°30'27.3""N","130°40'36.7""E",-5.02,-27.4,강수(연평균),모의자료 / SYNTHETIC
+P067,"35°00'27.6""N","127°03'58.0""E",-7.38,-47.3,강수(연평균),모의자료 / SYNTHETIC
+P068,"42°47'53.6""N","124°50'32.1""E",-9.66,-63.2,강수(연평균),모의자료 / SYNTHETIC
+P069,"33°31'49.8""N","130°32'29.8""E",-5.27,-31.5,강수(연평균),모의자료 / SYNTHETIC
+P070,"41°10'20.6""N","126°13'54.0""E",-9.25,-60.9,강수(연평균),모의자료 / SYNTHETIC
