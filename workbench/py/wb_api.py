@@ -6,7 +6,7 @@ import traceback
 
 import wb_common
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 
 def _san(o):

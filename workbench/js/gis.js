@@ -45,7 +45,7 @@
     if (key) G.basemaps.vworld = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${encodeURIComponent(key)}/Base/{z}/{y}/{x}.png`, { maxZoom: 19, attribution: "© VWorld (국토교통부)" });
     G.base = "osm"; G.basemaps.osm.addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
-    map.on("click", (e) => { if (G.picking) addLocation(e.latlng.lat, e.latlng.lng); });
+    map.on("click", (e) => { if (G.clickHook && G.clickHook(e.latlng)) return; if (G.picking) addLocation(e.latlng.lat, e.latlng.lng); });
     G.map = map;
     G.ptsLayer = addLayer({ key: "pts", name: LL("유적·자료 지점", "Sites and samples"), type: "points", style: defaultStyle() }, true);
     renderLayerPanel();
@@ -121,6 +121,7 @@
     if (l.role === "isochrones") { const t = p.minutes || 0, mx = Math.max(...l.geojson.features.map((x) => x.properties.minutes || 0), 1); return { color: rampColor(1 - t / mx), weight: 2, dashArray: "5 3", opacity: op }; }
     if (l.role === "sde") return { color: p.color || "#e34948", weight: 2, fill: !!p.centre, fillColor: p.color, fillOpacity: 0.9 * op, opacity: op, dashArray: p.centre ? null : "6 3" };
     if (l.role === "hotspot") return { color: "#1a1b1d", weight: 0.8, fillColor: p.color || "#999", fillOpacity: op, opacity: op };
+    if (l.role === "sdmpts") return { color: "#ffffff", weight: 1, fillColor: p.color || l.color || "#1a1b1d", fillOpacity: 0.95 * op, opacity: op };
     return { color: l.color || "#2a78d6", weight: 1.5, opacity: op, fillOpacity: 0.2 * op };
   }
   function rampColor(f) {
@@ -508,11 +509,24 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
       let z;
       if (res === "auto") z = Math.min(14, G.map.getZoom() + 1);
       else z = Math.round(Math.log2((156543.03 * Math.cos(lat * Math.PI / 180)) / +res));
+      const out = await terrainTiles(b, z, { name: null, key: "dem" + (Object.keys(G.rasters).length + 1), maskSea: on("gd-sea") });
+      registerRaster(out.info, out.layer, true);
+      G.dem = out.info.key; refreshRasterLists();
+      status(`DEM: ${out.info.ncols} × ${out.info.nrows}, ${LL("셀", "cell")} ≈ ${out.info.cell_m.toFixed(0)} m · Terrain Tiles (Mapzen/Tilezen, AWS Open Data; SRTM, GMTED, ETOPO1)`);
+      toast(LL("DEM을 불러왔습니다. ② 지형 분석을 실행하세요.", "DEM loaded. Run ② terrain analysis next."));
+      const t = $("#gp-terrain"); if (t) t.open = true;
+    } catch (e) { toast(e.message); status(e.message); } finally { busy(btn, false); }
+  }
+  /* Terrain tiles (terrarium PNG) for bounds b at zoom z (lowered until at most `maxTiles` tiles), cropped and passed to Python. */
+  async function terrainTiles(b, z, o = {}) {
+    initMap();
+    {
       z = Math.max(4, Math.min(14, z));
+      const maxTiles = o.maxTiles || 49;
       const tx = (lon, zz) => Math.floor((lon + 180) / 360 * 2 ** zz);
       const ty = (la, zz) => { const r = la * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** zz); };
       let x0, x1, y0, y1;
-      for (;;) { x0 = tx(b.getWest(), z); x1 = tx(b.getEast(), z); y0 = ty(b.getNorth(), z); y1 = ty(b.getSouth(), z); if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 49 || z <= 4) break; z--; }
+      for (;;) { x0 = tx(b.getWest(), z); x1 = tx(b.getEast(), z); y0 = ty(b.getNorth(), z); y1 = ty(b.getSouth(), z); if ((x1 - x0 + 1) * (y1 - y0 + 1) <= maxTiles || z <= 4) break; z--; }
       const nx = x1 - x0 + 1, ny = y1 - y0 + 1;
       const cv = document.createElement("canvas"); cv.width = nx * 256; cv.height = ny * 256;
       const ctx = cv.getContext("2d", { willReadFrequently: true });
@@ -536,14 +550,10 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
       for (let i = 0; i < w * h; i++) arr[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
       status(LL("파이썬으로 넘기는 중…", "Passing to Python…"));
       const out = await gisCall("load", { format: "array", nrows: h, ncols: w, epsg: 3857, x_left: left0 + c0 * px, y_top: top0 - r0 * px, dx: px, dy: px,
-        name: `DEM (z${z})`, kind: "dem", mask_sea: on("gd-sea"), key: "dem" + (Object.keys(G.rasters).length + 1) }, { z: arr });
-      registerRaster(out.info, out.layer, true);
-      G.dem = out.info.key; refreshRasterLists();
-      status(`DEM: ${out.info.ncols} × ${out.info.nrows}, ${LL("셀", "cell")} ≈ ${out.info.cell_m.toFixed(0)} m · Terrain Tiles (Mapzen/Tilezen, AWS Open Data; SRTM, GMTED, ETOPO1)`);
+        name: o.name || `DEM (z${z})`, kind: "dem", mask_sea: o.maskSea !== false, key: o.key || "dem" + (Object.keys(G.rasters).length + 1) }, { z: arr });
       G.map.attributionControl.addAttribution("DEM: Terrain Tiles (Mapzen/Tilezen, AWS Open Data)");
-      toast(LL("DEM을 불러왔습니다. ② 지형 분석을 실행하세요.", "DEM loaded. Run ② terrain analysis next."));
-      const t = $("#gp-terrain"); if (t) t.open = true;
-    } catch (e) { toast(e.message); status(e.message); } finally { busy(btn, false); }
+      return out;
+    }
   }
   let geotiffLib = null;
   function loadGeoTIFF() {
@@ -621,15 +631,15 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
     return pts;
   }
   const lite = (pts) => pts.map((p) => ({ lat: p.lat, lon: p.lon, name: String(p.name), id: String(p.id) }));
-  function showResult(type, title, res, settings) {
+  function showResult(type, title, res, settings, metaExtra) {
     let box = document.getElementById("gr-" + type);
     if (!box) { box = document.createElement("section"); box.id = "gr-" + type; box.className = "gisres"; $("#gis-results").prepend(box); }
     box.innerHTML = `<h2>${esc(title)}</h2><div class="gisres-body"></div>`;
-    W().renderResults($(".gisres-body", box), res, "gis_" + type, () => ({
+    W().renderResults($(".gisres-body", box), res, "gis_" + type, () => Object.assign({
       title: title, file: LL("공간·환경 분석 탭", "GIS tab"), n: pointRows().length, settings: settings || [],
       dataAoa: [G.ed.cols].concat(G.ed.rows),
       extraFiles: (res.layers || []).filter((l) => l.kind === "vector").map((l) => ({ name: `layers/${l.key}.geojson`, data: JSON.stringify(l.geojson) })),
-    }));
+    }, typeof metaExtra === "function" ? metaExtra() : metaExtra || {}));
     box.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   async function run(btn, fn) { busy(btn, true); try { await fn(); } catch (e) { toast(e.message); status(e.message); } finally { busy(btn, false); } }
@@ -746,6 +756,8 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
 
   window.WBGIS = {
     G, pointRows, styleInfo, pieSVG, legendHTML, initMap,
+    api: { gisCall, addLayer, removeLayer, drawLayer, restack, addRasterLayer, addVectorLayer, registerRaster, refreshRasterLists, renderLayerPanel, showResult,
+      terrainTiles, loadGeoTIFF, status, busy, init, onShow },
     state() {
       return { map: G.map, base: G.base, layers: G.layers.filter((l) => l.visible), all: G.layers, bounds: G.map ? G.map.getBounds() : null, styleInfo, pointRows, pieSVG };
     },

@@ -28,61 +28,71 @@ import wb_gis as G
 
 # ----------------------------------------------------------------------------- features
 class Features:
-    def __init__(self, kinds="lqh", n_hinge=10):
-        self.kinds, self.n_hinge = kinds, n_hinge
+    """MaxEnt feature classes; columns listed in `cat` are categorical and become indicator features."""
+
+    def __init__(self, kinds="lqh", n_hinge=10, cat=()):
+        self.kinds, self.n_hinge, self.cat = kinds, n_hinge, list(cat)
 
     def fit(self, Xb):
-        self.lo = np.nanpercentile(Xb, 0.5, axis=0)
-        self.hi = np.nanpercentile(Xb, 99.5, axis=0)
+        p = Xb.shape[1]
+        self.num = [j for j in range(p) if j not in self.cat]
+        N = Xb[:, self.num] if self.num else np.zeros((len(Xb), 0))
+        self.lo = np.nanpercentile(N, 0.5, axis=0) if N.shape[1] else np.zeros(0)
+        self.hi = np.nanpercentile(N, 99.5, axis=0) if N.shape[1] else np.zeros(0)
         self.hi = np.where(self.hi > self.lo, self.hi, self.lo + 1)
-        self.knots = [np.linspace(0, 1, self.n_hinge + 2)[1:-1] for _ in range(Xb.shape[1])]
+        self.knots = [np.linspace(0, 1, self.n_hinge + 2)[1:-1] for _ in self.num]
+        self.levels = {j: np.unique(Xb[:, j][np.isfinite(Xb[:, j])]) for j in self.cat}
         return self
 
     def transform(self, X):
-        S = np.clip((X - self.lo) / (self.hi - self.lo), -0.5, 1.5)
         cols, names = [], []
-        p = S.shape[1]
-        if "l" in self.kinds:
-            cols.append(S)
-            names += [f"L{j}" for j in range(p)]
-        if "q" in self.kinds:
-            cols.append(S ** 2)
-            names += [f"Q{j}" for j in range(p)]
-        if "p" in self.kinds and p > 1:
-            pr = [S[:, a] * S[:, b] for a in range(p) for b in range(a + 1, p)]
-            cols.append(np.column_stack(pr))
-            names += [f"P{a}{b}" for a in range(p) for b in range(a + 1, p)]
-        if "h" in self.kinds:
-            for j in range(p):
-                k = self.knots[j]
-                cols.append(np.maximum(0, S[:, [j]] - k[None, :]) / (1 - k[None, :]))
-                cols.append(np.maximum(0, k[None, :] - S[:, [j]]) / k[None, :])
-                names += [f"H{j}+{v:.2f}" for v in k] + [f"H{j}-{v:.2f}" for v in k]
+        if self.num:
+            S = np.clip((X[:, self.num] - self.lo) / (self.hi - self.lo), -0.5, 1.5)
+            p = S.shape[1]
+            if "l" in self.kinds:
+                cols.append(S)
+                names += [f"L{j}" for j in self.num]
+            if "q" in self.kinds:
+                cols.append(S ** 2)
+                names += [f"Q{j}" for j in self.num]
+            if "p" in self.kinds and p > 1:
+                cols.append(np.column_stack([S[:, a] * S[:, b] for a in range(p) for b in range(a + 1, p)]))
+                names += [f"P{a}{b}" for a in range(p) for b in range(a + 1, p)]
+            if "h" in self.kinds:
+                for i, j in enumerate(self.num):
+                    k = self.knots[i]
+                    cols.append(np.maximum(0, S[:, [i]] - k[None, :]) / (1 - k[None, :]))
+                    cols.append(np.maximum(0, k[None, :] - S[:, [i]]) / k[None, :])
+                    names += [f"H{j}+{v:.2f}" for v in k] + [f"H{j}-{v:.2f}" for v in k]
+        for j in self.cat:
+            for lv in self.levels[j]:
+                cols.append((X[:, [j]] == lv).astype(float))
+                names.append(f"C{j}={lv:g}")
         self.names = names
-        return np.column_stack(cols)
+        return np.column_stack(cols) if cols else np.zeros((len(X), 0))
 
 
 def l1_logistic(**kw):
     """L1 logistic regression for scikit-learn before and after `penalty` was replaced by `l1_ratio` (1.8+)."""
+    import sklearn
     from sklearn.linear_model import LogisticRegression
-    import inspect
-    if "penalty" in inspect.signature(LogisticRegression).parameters:
+    major, minor = (int(x) for x in sklearn.__version__.split(".")[:2])
+    if (major, minor) < (1, 8):
         return LogisticRegression(penalty="l1", **kw)
     return LogisticRegression(l1_ratio=1.0, **kw)
 
 
 class Maxent:
-    def __init__(self, kinds="lqh", beta=1.0, bg_weight=100.0):
-        self.kinds, self.beta, self.bgw = kinds, beta, bg_weight
+    def __init__(self, kinds="lqh", beta=1.0, bg_weight=100.0, cat=()):
+        self.kinds, self.beta, self.bgw, self.cat = kinds, beta, bg_weight, cat
 
     def fit(self, Xp, Xb):
-        from sklearn.linear_model import LogisticRegression
-        self.f = Features(self.kinds).fit(Xb)
+        self.f = Features(self.kinds, cat=self.cat).fit(Xb)
         Fp, Fb = self.f.transform(Xp), self.f.transform(Xb)
         npres = len(Fp)
         # maxnet-style regularisation: lambda_j = beta * class multiplier * sd_j(presences) / sqrt(n),
         # applied through column scaling so that a single liblinear C = 1 gives a per-feature L1 penalty
-        mult = np.array([0.5 if nm.startswith("H") else 1.0 for nm in self.f.names])
+        mult = np.array([0.5 if nm.startswith("H") else 0.5 if nm.startswith("C") else 1.0 for nm in self.f.names])
         sd = np.maximum(np.std(Fp, axis=0), 0.01 + np.zeros(Fp.shape[1]))
         lam = self.beta * mult * sd / math.sqrt(npres)
         self.scale = 1.0 / (npres * lam)
@@ -109,9 +119,12 @@ class Maxent:
 
 
 class GLM:
+    def __init__(self, cat=()):
+        self.cat = cat
+
     def fit(self, Xp, Xb):
         from sklearn.linear_model import LogisticRegression
-        self.f = Features("lq").fit(Xb)
+        self.f = Features("lq", cat=self.cat).fit(Xb)
         X = np.vstack([self.f.transform(Xp), self.f.transform(Xb)])
         y = np.r_[np.ones(len(Xp)), np.zeros(len(Xb))]
         self.m = LogisticRegression(C=1.0, class_weight="balanced", max_iter=3000)
@@ -141,12 +154,12 @@ class RF:
         return int(self.m.n_features_in_)
 
 
-def make(model, opts):
+def make(model, opts, cat=()):
     if model == "glm":
-        return GLM()
+        return GLM(cat)
     if model == "rf":
         return RF()
-    return Maxent(opts.get("features", "lqh"), float(opts.get("beta", 1.0)))
+    return Maxent(opts.get("features", "lqh"), float(opts.get("beta", 1.0)), cat=cat)
 
 
 def auc(pp, pb):
@@ -169,7 +182,7 @@ def stack(keys, ref_key=None):
         if r["z"].shape == ref["z"].shape and all(abs(r[b] - ref[b]) < 1e-9 for b in ("south", "west", "north", "east")):
             cols.append(r["z"].ravel().astype(float))
         else:
-            cols.append(G.sample(r, LAT.ravel(), LON.ravel()))
+            cols.append(G.sample(r, LAT.ravel(), LON.ravel(), order=0 if r["kind"] == "categorical" else 1))
     X = np.column_stack(cols)
     valid = np.all(np.isfinite(X), axis=1)
     return ref, X, valid
@@ -182,9 +195,15 @@ def fig_response(names, curves, lang, model_name):
     fig, axes = plt.subplots(nrow, ncol, figsize=(2.9 * ncol + 0.4, 2.5 * nrow + 0.4), squeeze=False)
     for i, nm in enumerate(names):
         ax = axes[i // ncol][i % ncol]
-        x, y, rug = curves[i]
-        ax.plot(x, y, color="#2a78d6", lw=1.8)
-        ax.plot(rug, np.zeros_like(rug) - 0.03, "|", color="#eb6834", ms=6, alpha=0.6)
+        x, y, rug, labels = curves[i]
+        if labels is not None:  # categorical variable: one bar per class
+            ax.bar(range(len(y)), y, color="#2a78d6", alpha=0.85)
+            ax.set_xticks(range(len(y)))
+            ax.set_xticklabels(labels, rotation=35, ha="right", fontsize=7.5)
+            ax.grid(axis="x", visible=False)
+        else:
+            ax.plot(x, y, color="#2a78d6", lw=1.8)
+            ax.plot(rug, np.zeros_like(rug) - 0.03, "|", color="#eb6834", ms=6, alpha=0.6)
         ax.set_ylim(-0.06, 1.02)
         ax.set_title(nm, fontsize=9)
         if i % ncol == 0:
@@ -193,6 +212,25 @@ def fig_response(names, curves, lang, model_name):
         axes[j // ncol][j % ncol].set_visible(False)
     fig.suptitle(tr(lang, f"반응곡선 ({model_name}; 다른 변수는 배경 중앙값) · 주황 눈금: 출현 지점 값", f"Response curves ({model_name}; other variables at background median) · orange ticks: presences"),
                  fontsize=9, color=MUTED, x=0.01, ha="left")
+    fig.tight_layout()
+    return fig
+
+
+def fig_map(pred, ref, plat, plon, thr, lang, label):
+    fig, ax = plt.subplots(figsize=(6.6, 5.4))
+    ext = [ref["west"], ref["east"], ref["south"], ref["north"]]
+    lat0 = (ref["south"] + ref["north"]) / 2
+    im = ax.imshow(pred, extent=ext, cmap="YlGnBu", vmin=0, vmax=1, interpolation="nearest", aspect=1 / math.cos(math.radians(lat0)))
+    lat, lon = G.centers(ref)
+    ax.contour(lon, lat, np.where(np.isfinite(pred), pred, 0), levels=[thr], colors="#e34948", linewidths=0.9)
+    ax.scatter(plon, plat, s=12, c="#1a1b1d", edgecolors="white", linewidths=0.5, zorder=5, label=tr(lang, "출현 지점", "presences"))
+    cb = fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
+    cb.set_label(tr(lang, "적합도 (cloglog / 확률)", "suitability"))
+    ax.set_xlabel(tr(lang, "경도 (°E)", "longitude (°E)"))
+    ax.set_ylabel(tr(lang, "위도 (°N)", "latitude (°N)"))
+    ax.legend(loc="lower left", fontsize=8)
+    ax.set_title(tr(lang, f"{label} · 빨간 선: 기준값 {thr:.2f}", f"{label} · red line: threshold {thr:.2f}"), fontsize=9, color=MUTED, loc="left")
+    ax.grid(False)
     fig.tight_layout()
     return fig
 
@@ -232,8 +270,11 @@ def run(payload: dict, lang: str) -> dict:
     model_key = payload.get("model", "maxent")
     model_name = {"maxent": "MaxEnt", "glm": "GLM", "rf": "Random forest"}.get(model_key, model_key)
     rng = np.random.default_rng(int(payload.get("seed", 1)))
-    names = [G.RASTERS[k]["name"] for k in keys]
-    ref, Xg, valid = stack(keys)
+    names = [G.RASTERS[k]["name"] + (f" [{G.RASTERS[k]['group']}]" if payload.get("show_groups") and G.RASTERS[k]["group"] else "") for k in keys]
+    cat = [j for j, k in enumerate(keys) if G.RASTERS[k]["kind"] == "categorical"]
+    cats = {j: G.RASTERS[keys[j]].get("cats") or [] for j in cat}
+    label = payload.get("label") or ""
+    ref, Xg, valid = stack(keys, payload.get("grid") if payload.get("grid") in G.RASTERS else None)
     nr, nc = ref["z"].shape
     # presences: one per cell (duplicates in the same cell removed)
     _, _, dlat, dlon = G.grid_info(ref)
@@ -252,6 +293,18 @@ def run(payload: dict, lang: str) -> dict:
     Xp = Xg[uniq]
     plat, plon = lat[pidx], lon[pidx]
     vcells = np.flatnonzero(valid)
+    bg_note = tr(lang, "격자 전체", "whole grid")
+    if payload.get("bg_mode") == "buffer":
+        from scipy.spatial import cKDTree
+        lat0, lon0 = float(np.mean(plat)), float(np.mean(plon))
+        cl = ref["north"] - (vcells // nc + 0.5) * dlat
+        co = ref["west"] + (vcells % nc + 0.5) * dlon
+        d, _ = cKDTree(np.column_stack(G.local_km(plat, plon, lat0, lon0))).query(np.column_stack(G.local_km(cl, co, lat0, lon0)))
+        bk = float(payload.get("bg_buffer_km", 10))
+        vcells = vcells[d <= bk]
+        bg_note = tr(lang, f"출현 지점 반경 {bk:g} km", f"within {bk:g} km of presences")
+        if len(vcells) < 50:
+            raise ValueError(tr(lang, "배경 영역이 너무 좁습니다. 반경을 늘리세요.", "The background area is too small; enlarge the radius."))
     nbg = int(min(payload.get("n_bg", 10000), len(vcells)))
     bcells = rng.choice(vcells, size=nbg, replace=False)
     Xb = Xg[bcells]
@@ -275,14 +328,25 @@ def run(payload: dict, lang: str) -> dict:
     for f in range(k):
         if (fp == f).sum() < 1 or (fp != f).sum() < 3:
             continue
-        m = make(model_key, payload).fit(Xp[fp != f], Xb[fb != f])
+        m = make(model_key, payload, cat).fit(Xp[fp != f], Xb[fb != f])
         oof[fp == f] = m.predict(Xp[fp == f])
         tests.append(auc(oof[fp == f], m.predict(Xb[fb == f])))
         trains.append(auc(m.predict(Xp[fp != f]), m.predict(Xb[fb != f])))
-    model = make(model_key, payload).fit(Xp, Xb)
+    model = make(model_key, payload, cat).fit(Xp, Xb)
     pp, pb = model.predict(Xp), model.predict(Xb)
     auc_full = auc(pp, pb)
-    thr10 = float(np.nanpercentile(oof, 10)) if np.isfinite(oof).sum() >= 3 else float(np.percentile(pp, 10))
+    p_eval = oof if np.isfinite(oof).sum() >= 3 else pp
+    rule = payload.get("threshold", "p10")
+    if rule == "mtp":
+        thr10, thr_name = float(np.nanmin(p_eval)), tr(lang, "최소 출현값 (교차검증)", "minimum presence (cross-validated)")
+    elif rule == "maxsss":
+        cand = np.unique(np.quantile(np.r_[pp, pb], np.linspace(0.01, 0.99, 197)))
+        sss = [(np.mean(pp >= t) + np.mean(pb < t), t) for t in cand]
+        thr10, thr_name = float(max(sss)[1]), tr(lang, "민감도+특이도 최대 (배경 기준)", "max sensitivity + specificity (background)")
+    elif rule == "fixed":
+        thr10, thr_name = float(payload.get("threshold_value", 0.5)), tr(lang, "고정값", "fixed value")
+    else:
+        thr10, thr_name = float(np.nanpercentile(p_eval, 10)), tr(lang, "10% 누락 (교차검증)", "10% omission (cross-validated)")
     # permutation importance
     imp = []
     for j in range(Xp.shape[1]):
@@ -300,11 +364,17 @@ def run(payload: dict, lang: str) -> dict:
     med = np.nanmedian(Xb, axis=0)
     curves = []
     for j in range(Xp.shape[1]):
-        lo_, hi_ = np.nanpercentile(Xb[:, j], [1, 99])
-        xs = np.linspace(lo_, hi_, 120)
-        Xc = np.tile(med, (120, 1))
+        if j in cat:
+            xs = np.unique(Xb[:, j][np.isfinite(Xb[:, j])])
+        else:
+            lo_, hi_ = np.nanpercentile(Xb[:, j], [1, 99])
+            xs = np.linspace(lo_, hi_, 120)
+        Xc = np.tile(med, (len(xs), 1))
+        for c in cat:  # categorical variables at their most common background value
+            vals, cnt = np.unique(Xb[:, c][np.isfinite(Xb[:, c])], return_counts=True)
+            Xc[:, c] = vals[np.argmax(cnt)]
         Xc[:, j] = xs
-        curves.append((xs, model.predict(Xc), Xp[:, j]))
+        curves.append((xs, model.predict(Xc), Xp[:, j], [cats[j][int(v)] if int(v) < len(cats[j]) else str(v) for v in xs] if j in cat else None))
     # prediction map
     pred = np.full(nr * nc, np.nan)
     pred[valid] = model.predict(Xg[valid])
@@ -314,25 +384,46 @@ def run(payload: dict, lang: str) -> dict:
     G.add_raster(pkey, pred, ref["south"], ref["west"], ref["north"], ref["east"],
                  tr(lang, f"{model_name} 적합도{(' (' + group + ')') if group else ''}", f"{model_name} suitability{(' (' + group + ')') if group else ''}"), "", "sdm", group, "YlGnBu", 0, 1)
     layers = [G.layer_out(pkey)]
+    bkey = "sdm_binary"
+    G.add_raster(bkey, np.where(np.isfinite(pred), (pred >= thr10).astype(float), np.nan), ref["south"], ref["west"], ref["north"], ref["east"],
+                 tr(lang, f"{model_name} 적합 지역 (기준 {thr10:.2f})", f"{model_name} suitable area (threshold {thr10:.2f})"), "", "sdmbin", group, "Greens", 0, 1)
+    blay = G.layer_out(bkey, classes=[[0, "#ece9e0"], [1, "#2a8a4a"]])
+    blay["legend"]["classes"] = [[tr(lang, "부적합", "unsuitable"), "#ece9e0"], [tr(lang, "적합", "suitable"), "#2a8a4a"]]
+    layers.append(blay)
     area_cell = G.cell_area_km2(ref)
     area_above = float(np.nansum(np.where(pred >= thr10, area_cell, 0)))
     area_all = float(np.nansum(np.where(np.isfinite(pred), area_cell, 0)))
     # projection to other periods: rasters in another group with the same names
     proj_rows = []
     for g in payload.get("project_groups") or []:
+        # variables without a group (terrain, geology ...) are static and reused; the others need a layer of the same name in group g
         by_name = {G.RASTERS[x]["name"]: x for x in G.RASTERS if G.RASTERS[x]["group"] == g}
-        miss = [nm for nm in names if nm not in by_name]
+        pk, miss = [], []
+        for k in keys:
+            if not G.RASTERS[k]["group"]:
+                pk.append(by_name.get(G.RASTERS[k]["name"], k))
+            elif G.RASTERS[k]["name"] in by_name:
+                pk.append(by_name[G.RASTERS[k]["name"]])
+            else:
+                miss.append(G.RASTERS[k]["name"])
         if miss:
             proj_rows.append([g, tr(lang, f"변수 없음: {', '.join(miss)}", f"missing: {', '.join(miss)}"), None, None])
             continue
-        pk = [by_name[nm] for nm in names]
-        r2, X2, v2 = stack(pk)
+        if all(G.RASTERS[k]["group"] != g for k in pk):
+            proj_rows.append([g, tr(lang, "이 시기에 바뀌는 변수가 없음", "no variable differs in this period"), None, None])
+            continue
+        r2, X2, v2 = stack(pk, payload.get("grid") if payload.get("grid") in G.RASTERS else None)
         p2 = np.full(X2.shape[0], np.nan)
         p2[v2] = model.predict(X2[v2])
         p2 = p2.reshape(r2["z"].shape)
         key2 = f"sdm_pred_{g}"
         G.add_raster(key2, p2, r2["south"], r2["west"], r2["north"], r2["east"], tr(lang, f"{model_name} 적합도 ({g} 투영)", f"{model_name} suitability (projected to {g})"), "", "sdm", g, "YlGnBu", 0, 1)
         layers.append(G.layer_out(key2))
+        G.add_raster(key2 + "_bin", np.where(np.isfinite(p2), (p2 >= thr10).astype(float), np.nan), r2["south"], r2["west"], r2["north"], r2["east"],
+                     tr(lang, f"적합 지역 ({g} 투영)", f"suitable area (projected to {g})"), "", "sdmbin", g, "Greens", 0, 1)
+        bl2 = G.layer_out(key2 + "_bin", classes=[[0, "#ece9e0"], [1, "#2a8a4a"]])
+        bl2["legend"]["classes"] = [[tr(lang, "부적합", "unsuitable"), "#ece9e0"], [tr(lang, "적합", "suitable"), "#2a8a4a"]]
+        layers.append(bl2)
         a2 = G.cell_area_km2(r2)
         above2 = float(np.nansum(np.where(p2 >= thr10, a2, 0)))
         # novel conditions: outside the training range of any variable (simple MESS-like check)
@@ -340,6 +431,8 @@ def run(payload: dict, lang: str) -> dict:
         novel = float(np.mean(np.any((X2[v2] < lo_b) | (X2[v2] > hi_b), axis=1))) * 100 if v2.any() else None
         proj_rows.append([g, tr(lang, "투영함", "projected"), above2, novel])
     figures = {
+        "map": fig_out("gis_sdm_map", tr(lang, f"{model_name} 적합도 지도{(' — ' + label) if label else ''}", f"{model_name} suitability map{(' — ' + label) if label else ''}"),
+                       fig_map(pred, ref, plat, plon, thr10, lang, label or model_name)),
         "resp": fig_out("gis_sdm_resp", tr(lang, "반응곡선", "Response curves"), fig_response(names, curves, lang, model_name)),
         "imp": fig_out("gis_sdm_imp", tr(lang, "변수 중요도", "Variable importance"), fig_importance(names, imp_pct, lang)),
         "roc": fig_out("gis_sdm_roc", tr(lang, "ROC 곡선 (출현 지점 대 배경)", "ROC curve (presences vs background)"), fig_roc(pp, pb, lang)),
@@ -352,7 +445,9 @@ def run(payload: dict, lang: str) -> dict:
             [tr(lang, "학습 AUC (전체 자료)", "training AUC (all data)"), auc_full],
             [tr(lang, f"교차검증 AUC ({len(tests)}겹, {'공간 블록' if cvmode == 'block' else '무작위'})", f"cross-validated AUC ({len(tests)} folds, {'spatial blocks' if cvmode == 'block' else 'random'})"), f"{cv_mean:.3f} ± {cv_sd:.3f}" if tests else "–"],
             [tr(lang, "학습-검증 AUC 차이 (과적합 지표)", "training − test AUC (overfitting)"), (float(np.nanmean(trains)) - cv_mean) if tests else None],
-            [tr(lang, "10% 누락 기준값 (교차검증 예측)", "10th-percentile presence threshold (cross-validated)"), thr10],
+            [tr(lang, f"기준값: {thr_name}", f"threshold: {thr_name}"), thr10],
+            [tr(lang, "기준값에서 출현 지점 적중률 (교차검증)", "presences above threshold (cross-validated)"), float(np.nanmean(p_eval >= thr10))],
+            [tr(lang, "배경 영역", "background area"), bg_note],
             [tr(lang, "기준값 이상 면적 (km²)", "area above threshold (km²)"), area_above], [tr(lang, "전체 면적 (km²)", "total area (km²)"), area_all],
             [tr(lang, "사용한 특성 수", "features used"), model.n_features()]], columns=[tr(lang, "항목", "item"), tr(lang, "값", "value")]),
             tr(lang, "AUC 0.5는 무작위, 0.7 이상 쓸 만함, 0.9 이상 매우 좋음. 배경과 비교한 AUC이므로 '출현/부재' AUC보다 낮게 나오는 것이 정상입니다. 공간 블록 교차검증이 공간 자기상관을 고려한 더 엄격한 평가입니다.",
@@ -364,7 +459,51 @@ def run(payload: dict, lang: str) -> dict:
         tables["sdm_proj"] = table(tr(lang, "다른 시기·자료로 투영", "Projection to other periods or layers"),
                                    pd.DataFrame(proj_rows, columns=[tr(lang, "레이어 묶음", "layer group"), tr(lang, "상태", "status"), tr(lang, "기준값 이상 면적 (km²)", "area above threshold (km²)"), tr(lang, "학습 범위 밖 조건 (%)", "novel conditions (%)")]),
                                    tr(lang, "학습 범위 밖 조건(외삽)이 많은 곳의 투영은 신뢰도가 낮습니다.", "Projections where conditions lie outside the training range (extrapolation) are less reliable."))
+    # covariate summary and multicollinearity (numeric variables, on the background)
+    crow = []
+    for j, nm in enumerate(names):
+        if j in cat:
+            def top(v):
+                v = v[np.isfinite(v)].astype(int)
+                if not len(v):
+                    return "–"
+                c = np.bincount(v)
+                return f"{cats[j][int(c.argmax())] if int(c.argmax()) < len(cats[j]) else c.argmax()} ({100 * c.max() / len(v):.0f}%)"
+            crow.append([nm, tr(lang, "범주", "categorical"), top(Xp[:, j]), top(Xb[:, j]), None, None])
+        else:
+            crow.append([nm, tr(lang, "연속", "continuous"), float(np.nanmean(Xp[:, j])), float(np.nanmean(Xb[:, j])), float(np.nanmin(Xb[:, j])), float(np.nanmax(Xb[:, j]))])
+    tables["sdm_vars"] = table(tr(lang, "환경 변수: 출현 지점과 배경 비교", "Environmental variables: presences vs background"),
+                               pd.DataFrame(crow, columns=[tr(lang, "변수", "variable"), tr(lang, "종류", "type"), tr(lang, "출현 평균 (범주: 최빈)", "presence mean (mode)"),
+                                                           tr(lang, "배경 평균 (범주: 최빈)", "background mean (mode)"), tr(lang, "배경 최소", "background min"), tr(lang, "배경 최대", "background max")]))
+    numj = [j for j in range(len(names)) if j not in cat]
+    coll = []
+    if len(numj) >= 2:
+        C = np.corrcoef(Xb[:, numj].T)
+        try:
+            vif = np.diag(np.linalg.inv(C))
+        except np.linalg.LinAlgError:
+            vif = np.full(len(numj), np.inf)
+        for a in range(len(numj)):
+            for b in range(a + 1, len(numj)):
+                if abs(C[a, b]) >= 0.7:
+                    coll.append([names[numj[a]], names[numj[b]], float(C[a, b])])
+        tables["sdm_vif"] = table(tr(lang, "다중공선성: 분산팽창계수 (VIF)", "Multicollinearity: variance inflation factors (VIF)"),
+                                  pd.DataFrame({tr(lang, "변수", "variable"): [names[j] for j in numj], "VIF": vif}),
+                                  tr(lang, "VIF > 10이거나 |r| ≥ 0.7인 변수 쌍은 하나만 남기는 것이 좋습니다(MaxEnt는 정칙화로 비교적 견디지만 해석이 어려워집니다).",
+                                     "Keep one variable of any pair with |r| ≥ 0.7 or VIF > 10 (MaxEnt tolerates collinearity through regularisation, but interpretation suffers)."))
+        if coll:
+            tables["sdm_corr"] = table(tr(lang, "강한 상관 (|r| ≥ 0.7) 변수 쌍", "Strongly correlated pairs (|r| ≥ 0.7)"), pd.DataFrame(coll, columns=[tr(lang, "변수 1", "variable 1"), tr(lang, "변수 2", "variable 2"), "r"]))
+    # download files: points with values and predictions, response curves
+    hdr = ["type", "lat", "lon"] + names + ["prediction"]
+    lines = [",".join(f'"{h}"' for h in hdr)]
+    for typ, la, lo, X, pv in (("presence", plat, plon, Xp, pp), ("background", blat, blon, Xb, pb)):
+        for i in range(len(X)):
+            lines.append(",".join([typ, f"{la[i]:.6f}", f"{lo[i]:.6f}"] + ["" if not np.isfinite(v) else f"{v:.6g}" for v in X[i]] + [f"{pv[i]:.6g}"]))
+    rc = ["variable,value,suitability"] + [f'"{names[j]}",{(curves[j][3][i] if curves[j][3] is not None else f"{x:.6g}")},{y:.6g}' for j in range(len(names)) for i, (x, y) in enumerate(zip(curves[j][0], curves[j][1]))]
+    files = {"sdm_points_values.csv": "\ufeff" + "\n".join(lines), "sdm_response_curves.csv": "\ufeff" + "\n".join(rc)}
     notes = []
+    if coll:
+        notes.append(tr(lang, f"강하게 상관된 변수 쌍 {len(coll)}개가 있습니다 (표 참조).", f"{len(coll)} strongly correlated variable pairs (see table)."))
     if n_dup:
         notes.append(tr(lang, f"같은 셀에 있는 출현 지점 {n_dup}개는 하나로 합쳤습니다.", f"{n_dup} presences in the same cell were merged."))
     if n_out:
@@ -377,11 +516,11 @@ def run(payload: dict, lang: str) -> dict:
             "glm": tr(lang, "GLM은 선형·이차항 로지스틱 회귀(클래스 균형 가중)로 적합하였다.", "The GLM was a logistic regression with linear and quadratic terms (balanced class weights)."),
             "rf": tr(lang, "랜덤포레스트는 나무 200그루, 잎 최소 5, 부트스트랩 표본마다 클래스 균형을 맞춰 적합하였다(Breiman 2001).", "The random forest had 200 trees, minimum leaf size 5 and class-balanced bootstrap samples (Breiman 2001).")}[model_key]
     summary = {"methods": tr(lang, f"출현 지점 {len(Xp)}곳(셀당 하나)과 무작위 배경 {nbg}곳으로 환경 변수 {len(names)}개({', '.join(names)})의 분포 모형을 만들었다. " + meth +
-                             f" 성능은 {len(tests)}겹 {'공간 블록' if cvmode == 'block' else '무작위'} 교차검증 AUC로, 변수 기여는 순열 중요도로 평가하였다. 이진 지도 기준값은 교차검증 예측에서 출현 지점의 10%가 빠지는 값이다.",
+                             f" 성능은 {len(tests)}겹 {'공간 블록' if cvmode == 'block' else '무작위'} 교차검증 AUC로, 변수 기여는 순열 중요도로 평가하였다. 이진 지도 기준값 규칙은 '{thr_name}'(값 {thr10:.3f})이며, 배경은 {bg_note}에서 뽑았다.",
                              f"A distribution model was fitted to {len(Xp)} presences (one per cell) and {nbg} random background points with {len(names)} variables ({', '.join(names)}). " + meth +
-                             f" Performance was assessed by {len(tests)}-fold {'spatial-block' if cvmode == 'block' else 'random'} cross-validated AUC and variable contributions by permutation importance. The binary threshold is the 10th percentile of cross-validated presence predictions."),
+                             f" Performance was assessed by {len(tests)}-fold {'spatial-block' if cvmode == 'block' else 'random'} cross-validated AUC and variable contributions by permutation importance. The binary threshold rule is '{thr_name}' (value {thr10:.3f}); background points were drawn from the {bg_note}."),
                "findings": [tr(lang, f"교차검증 AUC = {cv_mean:.3f} ± {cv_sd:.3f} (학습 AUC {auc_full:.3f}).", f"Cross-validated AUC = {cv_mean:.3f} ± {cv_sd:.3f} (training AUC {auc_full:.3f})."),
                             tr(lang, f"가장 중요한 변수: {top} ({max(imp_pct):.0f}%).", f"Most important variable: {top} ({max(imp_pct):.0f}%)."),
                             tr(lang, f"기준값({thr10:.2f}) 이상 적합 면적: {area_above:.0f} km² / {area_all:.0f} km².", f"Area above the threshold ({thr10:.2f}): {area_above:.0f} of {area_all:.0f} km².")] +
                            [tr(lang, f"{r_[0]} 투영: 기준값 이상 {r_[2]:.0f} km², 학습 범위 밖 조건 {r_[3]:.0f}%.", f"Projection to {r_[0]}: {r_[2]:.0f} km² above threshold, {r_[3]:.0f}% novel conditions.") for r_ in proj_rows if r_[2] is not None]}
-    return {"layers": layers, "tables": tables, "figures": figures, "notes": notes, "summary": summary}
+    return {"layers": layers, "tables": tables, "figures": figures, "notes": notes, "summary": summary, "files": files, "threshold": thr10}

@@ -1083,6 +1083,9 @@ def run(op: str, payload: dict, bufs=None) -> dict:
     if op in ("sdm",):
         import wb_sdm
         return wb_sdm.run(payload, lang)
+    if op.startswith("sdm_") or op == "geotiff":
+        import wb_sdmprep
+        return wb_sdmprep.run(op, payload, lang, bufs)
     if op in ("spd",):
         import wb_spd
         return wb_spd.run(payload, lang)

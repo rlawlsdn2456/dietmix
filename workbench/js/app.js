@@ -893,6 +893,7 @@
 
   // ------------------------------------------------------------------ tabs, language, boot
   function showTab(name) {
+    if (name === "sdm") { name = "gis"; window.WB.wantSdm = true; }
     if (!$(`#tab-${name}`)) name = "home";
     $$(".tab").forEach((s) => { s.hidden = s.id !== `tab-${name}`; });
     $$(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -935,5 +936,5 @@
     showTab(location.hash.slice(1) || "home");
   }
   document.addEventListener("DOMContentLoaded", boot);
-  window.WB = Object.assign(window.WB || {}, { PY, stats, iso, renderResults, toast, download, Loader, numericCols, categoricalCols, store, esc, opt, figurePngs, onTab: {}, onLang: [] });
+  window.WB = Object.assign(window.WB || {}, { PY, parseWorkbook, stats, iso, renderResults, toast, download, Loader, numericCols, categoricalCols, store, esc, opt, figurePngs, onTab: {}, onLang: [] });
 })();

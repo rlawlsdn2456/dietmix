@@ -1,4 +1,4 @@
-# 고고 자연과학 워크벤치 (Archaeo-Science Workbench)
+ The **GIS tab** adds a map with layers, DEMs, terrain, spatial statistics, SDM and SPD and a layout composer; its **MaxEnt · SDM workbench** keeps presences and environmental or palaeoenvironmental measurements in separate sheets, builds covariates on one DEM-matched grid (terrain and D8 hydrology, interpolated sheet data, OSM water, vector files, WorldClim / PaleoClim / CHELSA rasters), runs MaxEnt, GLM or random forest with editable settings or a settings sheet that runs everything automatically, and exports GeoTIFF, ASCII and CSV results.# 고고 자연과학 워크벤치 (Archaeo-Science Workbench)
 
 **바로 쓰기:** https://rlawlsdn2456.github.io/dietmix/workbench/ (회원가입 없음, 무료, MIT)
 
@@ -113,6 +113,25 @@
 - 다른 시기 레이어 묶음으로 투영하고, 학습 범위 밖 조건 비율을 함께 냅니다.
 - 처음 실행할 때 scikit-learn을 내려받습니다.
 
+**MaxEnt·SDM 작업대** (GIS 탭 맨 위 ‘MaxEnt·SDM 작업대’ 단추, 또는 주소 끝 `#sdm`)
+
+위의 ④는 그대로 두고, 환경·고환경 자료를 따로 넣고 설정을 자세히 바꿀 수 있는 작업대를 더했습니다.
+- **자료 시트:** 출현 지점(특정 종의 동식물·인골 출토지, 특정 문화·시대 유적) 시트와, 환경·고환경 자료 시트(토양·물·식물의 87Sr/86Sr·δ18O, 지질, 꽃가루 복원 기온 등 위치가 있는 측정값)를 탭으로 나눠 엑셀처럼 고치고, 붙여넣고, 지도에서 찍어 더합니다. 시트를 얼마든지 더할 수 있습니다.
+- **① 범위와 DEM 격자:** 출현 지점 + 완충 km, 지금 지도 화면, 또는 좌표로 범위를 정하면 그 지역 DEM(AWS 지형 타일)을 받아 해상도(m)에 맞춘 분석 격자를 만듭니다. 모든 변수가 이 격자에 맞춰집니다. 일반 GIS ①에서 불러온 DEM(국토지리정보원 GeoTIFF 등)을 쓸 수도 있습니다.
+- **② 환경 변수 만들기**
+  - 지형·수문: 고도, 경사, 북향성·동향성, TPI, TRI, DEM 유로(우선순위 홍수 채움 + D8 흐름 누적)까지 거리, 지형습윤지수 TWI, 바다까지 거리
+  - 시트 자료: 숫자는 IDW·정규 크리깅, 글자(지질·토양형)는 최근린 범주로 격자를 채웁니다. 시기 열이 있으면 시기마다 따로 만듭니다(예: 현재·MH).
+  - 수계·수역: OpenStreetMap(Overpass)의 하천·운하·호수·저수지·해안선까지 거리
+  - 기후·고기후 래스터: GeoTIFF·ASCII 또는 내려받은 ZIP 묶음(PaleoClim·WorldClim·CHELSA)을 그대로 올리면 범위만 잘라 격자에 맞춥니다. bio 번호와 PaleoClim 시기 코드(LH·MH·EH·YDS·BA·HS1·LGM·LIG …)를 파일 이름에서 읽고, 값 배율(예: 0.1)을 줄 수 있습니다. COG 주소(CHELSA 등)를 바로 읽는 기능은 실험적입니다.
+  - 벡터: 지질도·토양도·하천·해안선을 GeoJSON, SHP(ZIP), KML로 올려 다각형 범주나 거리 변수로 만듭니다.
+- **③ 변수 목록:** 범위·결측 비율·자료원을 보고 모형에 쓸 변수를 고릅니다. 변수마다 지도 보기, GeoTIFF 받기, 지우기가 있습니다. 시기가 없는 변수(지형·지질)는 모든 시기에 공통으로 쓰입니다.
+- **④ 출현 자료:** 시트나 일반 GIS 표에서, 열·값으로 거른 대상(예: 대상 = 취락)을 씁니다.
+- **⑤ 모형 설정:** MaxEnt(특성·β)·GLM·랜덤포레스트, 배경 수와 영역(격자 전체 / 출현 지점 반경), 교차검증(겹·공간 블록), 이진 기준값(10% 누락·최소 출현값·민감도+특이도 최대·고정값), 학습 시기와 투영 시기, 난수 씨앗
+- **⑥ 결과:** 적합도·이진·투영 지도(지도 위 레이어, 조판에서 바로 사용), 반응곡선(범주 변수는 막대), 변수 중요도, ROC, 평가표, 출현-배경 환경값 비교, 다중공선성(VIF·|r| ≥ 0.7 쌍)
+  - 내려받기: GeoTIFF(EPSG:4326, QGIS·ArcGIS용), ASCII 격자(.asc + .prj), 지점별 환경값·예측값 CSV, 반응곡선 CSV, 모든 변수 GeoTIFF ZIP, 보고서·그림·지도 파일이 든 전체 ZIP
+- **설정 시트와 자동 실행:** 엑셀의 ‘설정’ 시트(항목·값 두 열)가 단계 패널을 채웁니다. ‘자동실행 = 예’이면 불러오자마자 ①~⑥을 실행합니다. ‘작업을 엑셀로 저장’은 지금 설정을 ‘설정’ 시트로 함께 저장하므로 같은 분석을 다시 돌릴 수 있습니다. 주요 항목: 분석대상, 출현시트, 거르기열·거르기값, 범위, 완충km, 해상도m, DEM, 지형변수, 하천집수km2, OSM수계, 시트변수(`시트 | 열 | IDW/크리깅/범주/자동 | 시기열`, 여러 줄), 사용변수, 모형, 특성, 베타, 배경수, 배경영역, 교차검증겹·방식, 기준값, 학습시기, 투영시기, 자동실행
+- **예제:** `examples/sdm_example.xlsx` — 김해 일대 지형 위의 **모의** 청동기 취락 64곳·패총 22곳, 생물이용 Sr 60점, 지질 170점, 현재·중기 홀로세 기온 지점. ‘예제 불러오기 → 자동 실행’을 누르면 약 30초 안에 결과가 나옵니다. 거르기값을 ‘패총’으로 바꾸면 다른 대상을 모형화합니다.
+
 **⑤ 방사성탄소 SPD (rcarbon 방식)**
 - IntCal20·Marine20(ΔR) 보정, 개별 연대 68.3·95.4% HPD(cal BP와 BC/AD)
 - 유적별 묶음(h년), 연대별 정규화 여부, 이동평균
@@ -164,12 +183,12 @@ Pyodide 워커가 파일을 `fetch`하므로 `file://`로는 열리지 않습니
 
 ## 파일 구조
 - `index.html`, `css/`, `js/app.js`(화면), `js/i18n.js`(한/영), `js/pyworker.js`(Pyodide 워커)
-- `py/wb_common.py`, `py/wb_profile.py`(시료 성격·조건 열·권장 분석), `py/wb_stats.py`, `py/wb_isoscape.py`, `py/wb_gis.py`(래스터·지형·공간통계), `py/wb_sdm.py`(MaxEnt·GLM·RF), `py/wb_spd.py`(보정·SPD), `py/wb_report.py`, `py/wb_api.py`: 분석 코드.
-- `js/gis.js`(GIS 탭), `js/layout.js`(조판), `js/editor.js`(자료 표), `js/report.js`(보고서·ZIP) 일반 파이썬에서도 그대로 쓸 수 있고, `tests/test_workbench.py`가 검증합니다.
+- `py/wb_common.py`, `py/wb_profile.py`(시료 성격·조건 열·권장 분석), `py/wb_stats.py`, `py/wb_isoscape.py`, `py/wb_gis.py`(래스터·지형·공간통계), `py/wb_sdm.py`(MaxEnt·GLM·RF), `py/wb_sdmprep.py`(SDM 격자·수문·시트 보간·벡터·GeoTIFF), `py/wb_spd.py`(보정·SPD), `py/wb_report.py`, `py/wb_api.py`: 분석 코드.
+- `js/gis.js`(GIS 탭), `js/sdm.js`(MaxEnt·SDM 작업대), `js/layout.js`(조판), `js/editor.js`(자료 표), `js/report.js`(보고서·ZIP) 일반 파이썬에서도 그대로 쓸 수 있고, `tests/test_workbench.py`가 검증합니다.
 - `fonts/NanumGothic-Regular.ttf`(SIL OFL 1.1): 그림의 한글 글꼴.
 
 ## 다음 단계(예정)
-국가유산청 공간정보·IsoArch 자료 직접 연동, 유적 KML 가져오기, 하천망·유역 분석, 조판 템플릿 공유, R 연동.
+국가유산청 공간정보·IsoArch 자료 직접 연동, 유역 분석, 조판 템플릿 공유, R 연동.
 
 ---
 

@@ -249,8 +249,123 @@ class IsoscapeTests(unittest.TestCase):
         self.assertEqual(len(lines[6].split()), 40)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class SDMPrepTests(unittest.TestCase):
+    """Analysis grid, DEM hydrology, sheet interpolation, vector rasterising, GeoTIFF and categorical MaxEnt."""
+
+    @classmethod
+    def setUpClass(cls):
+        import wb_gis
+        import wb_sdmprep
+        cls.G, cls.P = wb_gis, wb_sdmprep
+        # a valley sloping to the east: z = 0.5 * |y| + 0.2 * x (m), cell ~ 100 m
+        n = 120
+        yy, xx = np.meshgrid(np.linspace(-60, 60, n), np.linspace(0, 1, n), indexing="ij")
+        z = (np.abs(yy) * 2.0 + (1 - xx) * 40.0).astype(np.float32)
+        wb_gis.add_raster("valley", z, 35.0, 128.0, 35.108, 128.132, "valley", "m", "dem")
+        wb_sdmprep.make_grid("valley", 35.0, 128.0, 35.108, 128.132, 200.0, "en")
+
+    def test_grid_and_streams_follow_the_valley(self):
+        g = self.P.grid()
+        self.assertTrue(40 <= g["z"].shape[0] <= 70)
+        out = self.G.run("sdm_terrain", {"vars": ["elev", "slope", "stream", "twi"], "stream_km2": 0.5, "lang": "en"})
+        streams = self.G.RASTERS["dem_streams"]["z"]
+        rows = np.where(np.isfinite(streams))[0]
+        mid = g["z"].shape[0] / 2
+        self.assertLess(abs(np.median(rows) - mid), 3)  # the channel is the valley floor
+        d = [k for k in out["keys"] if self.G.RASTERS[k]["name"].startswith("Distance to streams")][0]
+        dz = self.G.RASTERS[d]["z"]
+        self.assertLess(float(np.nanmean(dz[int(mid)])), 0.3)
+        self.assertGreater(float(np.nanmean(dz[0])), 2.0)
+        twi = [k for k in out["keys"] if "wetness" in self.G.RASTERS[k]["name"]][0]
+        self.assertGreater(float(np.nanmean(self.G.RASTERS[twi]["z"][int(mid)])), float(np.nanmean(self.G.RASTERS[twi]["z"][2])))
+
+    def test_fill_depressions_drains_a_pit(self):
+        z = np.full((9, 9), 10.0)
+        z[4, 4] = 1.0
+        z[0, :] = 5.0
+        f = self.P.fill_depressions(z)
+        self.assertGreater(f[4, 4], 9.99)
+
+    def test_sheet_points_idw_kriging_and_categories(self):
+        LAT, LON = self.P.grid_lonlat()
+        rng = np.random.default_rng(1)
+        idx = rng.choice(LAT.size, 40, replace=False)
+        pts = [{"lat": float(LAT.ravel()[i]), "lon": float(LON.ravel()[i]), "v": 0.709 + 0.01 * (float(LON.ravel()[i]) - 128.0)} for i in idx]
+        for m in ("idw", "kriging"):
+            out = self.G.run("sdm_points", {"points": pts, "name": "Sr_" + m, "method": m, "lang": "en"})
+            z = self.G.RASTERS[out["keys"][0]]["z"]
+            self.assertLess(float(np.nanmean(z[:, :5])), float(np.nanmean(z[:, -5:])))
+        cats = [{"lat": p["lat"], "lon": p["lon"], "v": "granite" if p["lon"] < 128.066 else "alluvium"} for p in pts]
+        out = self.G.run("sdm_points", {"points": cats, "name": "geology", "method": "category", "lang": "en"})
+        r = self.G.RASTERS[out["keys"][0]]
+        self.assertEqual(r["kind"], "categorical")
+        self.assertEqual(sorted(r["cats"]), ["alluvium", "granite"])
+        self.assertEqual(r["cats"][int(r["z"][5, 2])], "granite")
+
+    def test_vector_polygons_and_distance(self):
+        poly = {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"rock": "A"}, "geometry": {"type": "Polygon", "coordinates": [[[128.0, 35.0], [128.066, 35.0], [128.066, 35.108], [128.0, 35.108], [128.0, 35.0]]]}},
+            {"type": "Feature", "properties": {"rock": "B"}, "geometry": {"type": "Polygon", "coordinates": [[[128.066, 35.0], [128.2, 35.0], [128.2, 35.108], [128.066, 35.108], [128.066, 35.0]]]}}]}
+        out = self.G.run("sdm_vector", {"geojson": poly, "mode": "category", "field": "rock", "name": "rock", "lang": "en"})
+        r = self.G.RASTERS[out["keys"][0]]
+        self.assertEqual(r["cats"][int(r["z"][10, 3])], "A")
+        self.assertEqual(r["cats"][int(r["z"][10, -3])], "B")
+        line = {"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": [[128.0, 35.054], [128.132, 35.054]]}}
+        out = self.G.run("sdm_vector", {"geojson": line, "mode": "distance", "name": "river", "lang": "en"})
+        z = self.G.RASTERS[out["keys"][0]]["z"]
+        self.assertAlmostEqual(float(np.nanmax(z)), 6.0, delta=0.4)  # half the 12 km north-south extent
+
+    def test_geotiff_round_trip(self):
+        from PIL import Image
+        import io
+        import base64
+        out = self.G.run("geotiff", {"keys": [self.P.GRID["key"]], "lang": "en"})
+        b = base64.b64decode(out["files"][self.P.GRID["key"]]["b64"])
+        im = Image.open(io.BytesIO(b))
+        g = self.P.grid()
+        self.assertEqual(im.size, (g["z"].shape[1], g["z"].shape[0]))
+        tie = im.tag_v2[33922]
+        self.assertAlmostEqual(tie[3], g["west"], places=9)
+        self.assertAlmostEqual(tie[4], g["north"], places=9)
+        a = np.array(im)
+        np.testing.assert_allclose(a[np.isfinite(g["z"])], g["z"][np.isfinite(g["z"])].astype(np.float32))
+
+    @unittest.skipUnless(__import__("importlib").util.find_spec("sklearn"), "scikit-learn not installed")
+    def test_categorical_maxent_thresholds_and_projection(self):
+        import wb_sdm
+        G = self.G
+        g = self.P.grid()
+        LAT, LON = self.P.grid_lonlat()
+        nr, nc = g["z"].shape
+        cat = (LON > 128.066).astype(float)
+        G.add_raster("cov_soil_", cat, g["south"], g["west"], g["north"], g["east"], "soil", "", "categorical")
+        G.RASTERS["cov_soil_"]["cats"] = ["poor", "good"]
+        t_now = 10 + 0.0 * LAT + 5 * (LAT - 35.0) / 0.108
+        G.add_raster("cov_T_now", t_now, g["south"], g["west"], g["north"], g["east"], "T", "C", "value", "now")
+        G.add_raster("cov_T_mh", t_now + 1.0, g["south"], g["west"], g["north"], g["east"], "T", "C", "value", "MH")
+        rng = np.random.default_rng(3)
+        p = np.where(cat == 1, 1.0, 0.08) * np.exp(-((t_now - 12.5) / 1.0) ** 2)
+        cells = rng.choice(p.size, 90, p=p.ravel() / p.sum())
+        pts = [{"lat": float(LAT.ravel()[c]), "lon": float(LON.ravel()[c])} for c in cells]
+        keys = ["cov_soil_", "cov_T_now", self.P.GRID["key"]]
+        thr = {}
+        for rule in ("p10", "mtp", "maxsss", "fixed"):
+            out = wb_sdm.run({"points": pts, "keys": keys, "grid": self.P.GRID["key"], "model": "maxent", "features": "lqh", "n_bg": 3000, "folds": 3,
+                              "threshold": rule, "threshold_value": 0.4, "project_groups": ["MH"], "label": "test", "lang": "en"}, "en")
+            thr[rule] = out["threshold"]
+        self.assertAlmostEqual(thr["fixed"], 0.4)
+        self.assertLessEqual(thr["mtp"], thr["p10"])
+        resp = {r_: v for r_, v in zip([row[0] for row in out["tables"]["sdm_vars"]["rows"]], [row[2] for row in out["tables"]["sdm_vars"]["rows"]])}
+        self.assertIn("good", str(resp["soil"]))
+        self.assertIn("sdm_pred_MH", G.RASTERS)
+        self.assertIn("sdm_points_values.csv", out["files"])
+        self.assertIn("map", out["figures"])
+        # warmer MH: the optimum (12.5) moves to lower latitudes
+        lat_now = np.nansum(G.RASTERS["sdm_pred"]["z"] * LAT) / np.nansum(G.RASTERS["sdm_pred"]["z"])
+        lat_mh = np.nansum(G.RASTERS["sdm_pred_MH"]["z"] * LAT) / np.nansum(G.RASTERS["sdm_pred_MH"]["z"])
+        self.assertLess(lat_mh, lat_now)
+
+
 
 
 class GISTests(unittest.TestCase):
@@ -368,3 +483,7 @@ class GISTests(unittest.TestCase):
         self.assertTrue(3320 <= older <= 3340, r95)   # OxCal/IntCal20: 1381–1129 BC
         self.assertTrue(3060 <= int(r95.split(";")[-1].split("–")[1]) <= 3085, r95)
         self.assertIn("2 bins", out["summary"]["findings"][0])
+
+
+if __name__ == "__main__":
+    unittest.main()

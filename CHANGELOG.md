@@ -1,5 +1,24 @@
 # Changelog
 
+## Workbench 0.6.0 (2026-12-09)
+
+- **MaxEnt · SDM workbench** in the GIS tab (`js/sdm.js`, `py/wb_sdmprep.py`); the existing ④ panel is unchanged. Open it with the switch at the top of the GIS panel or `#sdm`.
+  - Its own workbook: a presence sheet and any number of environmental or palaeoenvironmental sheets, edited like Excel with tabs, pasting and map picking; work is kept in the browser and can be saved as Excel.
+  - ① An analysis grid matched to a DEM: terrain tiles are fetched for the extent (presences + buffer, the map view or coordinates) and resampled to the chosen resolution, or a loaded DEM is used.
+  - ② Covariates on that grid:
+    - elevation, slope, northness, eastness, TPI, TRI, distance to DEM streams (priority-flood filling, D8 flow accumulation), topographic wetness index, distance to the sea;
+    - sheet points by IDW, ordinary kriging or nearest category, one layer per period;
+    - OpenStreetMap rivers and water bodies (Overpass);
+    - GeoJSON, zipped shapefiles (shpjs) and KML as polygon classes or distances;
+    - GeoTIFF / ASCII climate rasters and zipped WorldClim, PaleoClim and CHELSA bundles, read only for the extent, with bio numbers and PaleoClim period codes taken from file names; an experimental cloud-optimised GeoTIFF URL reader.
+  - ③ A variable list with ranges, coverage and sources; ④ presences from a sheet or the site table with a filter; ⑤ model, features, β, background size and area, cross-validation, threshold rule (10% omission, minimum presence, max sensitivity + specificity, fixed), training and projection periods, seed.
+  - A **settings sheet** (key–value) fills the panels; `자동실행 = 예` runs ① to ⑥ on loading. Saving the work writes the current settings back to that sheet.
+  - Results: suitability, binary and projected maps on the map and in the layout composer; GeoTIFF (EPSG:4326), ASCII grids, CSV of points with covariates and predictions, response-curve CSV, all covariates as a GeoTIFF ZIP, and the report ZIP.
+- **Models** (`wb_sdm.py`): categorical variables (one-hot features; bar response curves), background within a radius of presences, the four threshold rules, a suitability map figure, presence-vs-background covariate summary, multicollinearity (VIF, |r| ≥ 0.7 pairs); projections reuse static variables.
+- Example `workbench/examples/sdm_example.xlsx` (synthetic settlements and shell middens near Gimhae, Sr, geology and palaeo-temperature sheets, settings that run automatically).
+- Tests for the grid, stream extraction, depression filling, IDW / kriging / category interpolation, polygon and distance rasters, GeoTIFF georeferencing, categorical MaxEnt, thresholds and projection.
+- scikit-learn 1.8+ is called with `l1_ratio` instead of the deprecated `penalty`.
+
 ## Workbench 0.5.0 (2026-12-09)
 
 - **New tab: Space & environment (GIS).** A Leaflet map with a QGIS-style layer panel (visibility, opacity, order, download) and point styling:

@@ -227,3 +227,25 @@ table.ed tr.tools th { top: 29px; background: var(--surface); padding: 2px 3px; 
 .lyitem .lyh { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; background: #2a78d6; border-radius: 2px; cursor: nwse-resize; display: none; }
 .lyitem.sel .lyh { display: block; }
 @media (max-width: 900px) { .lybody { grid-template-columns: 1fr; } .lyprops { position: static; max-height: none; } }
+
+/* SDM workbench */
+.modeseg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
+.modeseg button { flex: 1; border: 0; background: var(--surface); color: var(--ink2); padding: 8px 6px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.modeseg button + button { border-left: 1px solid var(--line); }
+.modeseg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.sdmload .drop { margin-bottom: 4px; }
+.sheettabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.sheettab { border: 1px solid var(--line); background: var(--surface); color: var(--ink2); border-radius: 8px 8px 0 0; padding: 4px 9px; font: inherit; font-size: 12.5px; cursor: pointer; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheettab.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.sheettab.add { border-style: dashed; }
+.sheettab .badge { font-size: 10.5px; padding: 0 4px; border-radius: 4px; background: #1a1b1d; color: #fff; margin-left: 3px; }
+.sheettab .badge.env { background: #2a78d6; }
+.sheettab.on .badge { background: var(--surface); color: var(--ink); }
+.stacktbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.stacktbl th, .stacktbl td { border-bottom: 1px solid var(--line); padding: 3px 4px; text-align: left; vertical-align: top; }
+.stacktbl .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 2px; }
+.stacktbl .x:hover { color: var(--ink); }
+.stacktbl .nowrap { white-space: nowrap; }
+.form .row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 4px 0; }
+.sdlog { max-height: 220px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 6px 6px 22px; margin: 8px 0; }
+.sdlog li { margin: 2px 0; }
