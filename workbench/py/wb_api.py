@@ -6,7 +6,7 @@ import traceback
 
 import wb_common
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 
 def _san(o):
@@ -38,6 +38,9 @@ def call(name: str, payload: str, bufs=None) -> str:
         elif name == "gis":
             import wb_gis
             out = wb_gis.run(args.get("op", ""), args, bufs)
+        elif name == "citations":
+            import wb_cite
+            out = wb_cite.catalogue(args.get("lang", "ko"))
         elif name == "export_figure":
             out = {"b64": wb_common.export_figure(args["key"], args.get("fmt", "png"), int(args.get("dpi", 300)))}
         elif name == "version":
@@ -46,6 +49,9 @@ def call(name: str, payload: str, bufs=None) -> str:
                    "pandas": pandas.__version__, "matplotlib": matplotlib.__version__}
         else:
             raise ValueError(f"unknown call: {name}")
+        if name in ("stats", "isoscape", "gis"):
+            import wb_cite
+            out = wb_cite.attach(name, args, out)
         return json.dumps({"ok": True, "result": _san(out)}, allow_nan=False, default=str)
     except Exception as exc:  # reported to the page
         return json.dumps({"ok": False, "error": str(exc), "trace": traceback.format_exc()[-2000:]})

@@ -1,0 +1,51 @@
+{
+  "id": "archaeo-workbench",
+  "name": "Archaeo-Science Workbench",
+  "version": "0.1.0",
+  "description": "Archaeological analyses of the Archaeo-Science Workbench as RustGIS tools: point-pattern statistics, radiocarbon SPD and MaxEnt-type distribution models. Experimental.",
+  "author": "Jinwoo Kim",
+  "homepage": "https://github.com/rlawlsdn2456/dietmix",
+  "license": "MIT",
+  "runtime": "process",
+  "run": { "windows": ["python", "main.py"], "default": ["python3", "main.py"] },
+  "permissions": ["edit", "files"],
+  "commands": [
+    { "id": "cite", "label": "How to\nCite", "help": "References and citation requirements of the tools.", "icon": "stats" }
+  ],
+  "tools": [
+    {
+      "id": "point-pattern", "name": "Point Pattern (Clark–Evans, Ripley's L)", "toolbox": "Archaeo-Science",
+      "summary": "Nearest-neighbour index and Ripley's L with Monte Carlo envelopes for a point layer of sites.",
+      "params": [
+        { "name": "input", "label": "Sites (points)", "kind": "pointLayer", "required": true },
+        { "name": "nsim", "label": "Simulations", "kind": "number", "default": 199 },
+        { "name": "buffer_km", "label": "Hull buffer (km)", "kind": "number", "default": 2 }
+      ]
+    },
+    {
+      "id": "spd", "name": "Radiocarbon SPD (IntCal20)", "toolbox": "Archaeo-Science",
+      "summary": "Calibrates 14C dates of a layer (IntCal20) and builds a binned summed probability distribution with a null-model test.",
+      "params": [
+        { "name": "input", "label": "Dated samples", "kind": "vectorLayer", "required": true },
+        { "name": "c14", "label": "14C age (BP) field", "kind": "numericField", "required": true },
+        { "name": "err", "label": "Error field", "kind": "numericField", "required": true },
+        { "name": "site", "label": "Site field (binning)", "kind": "field" },
+        { "name": "model", "label": "Null model", "kind": "choice", "choices": ["exponential", "uniform", "linear", "none"], "default": "exponential" },
+        { "name": "nsim", "label": "Simulations", "kind": "number", "default": 200 }
+      ]
+    },
+    {
+      "id": "maxent", "name": "MaxEnt Distribution Model", "toolbox": "Archaeo-Science",
+      "summary": "Presence points and a folder of environmental grids (.asc, all on one grid, as for Maxent) give a cloglog suitability GeoTIFF. Re-implementation of the Maxent model; cite Phillips et al. 2006, 2017.",
+      "params": [
+        { "name": "presences", "label": "Presence points", "kind": "pointLayer", "required": true },
+        { "name": "layers", "label": "Folder of environmental grids (.asc)", "kind": "folder", "required": true },
+        { "name": "categorical", "label": "Categorical grids (names, comma-separated)", "kind": "text" },
+        { "name": "features", "label": "Features (l, q, p, h)", "kind": "text", "default": "lqh" },
+        { "name": "beta", "label": "Regularisation multiplier", "kind": "number", "default": 1 },
+        { "name": "threshold", "label": "Binary threshold", "kind": "choice", "choices": ["p10", "mtp", "maxsss"], "default": "p10" },
+        { "name": "output", "label": "Output suitability GeoTIFF", "kind": "file", "mode": "save", "extensions": ["tif"], "default": "maxent_suitability.tif", "required": true }
+      ]
+    }
+  ]
+}

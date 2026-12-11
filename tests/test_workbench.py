@@ -485,5 +485,45 @@ class GISTests(unittest.TestCase):
         self.assertIn("2 bins", out["summary"]["findings"][0])
 
 
+class CitationTests(unittest.TestCase):
+    def test_every_key_resolves_and_reference_file_is_current(self):
+        import wb_cite
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import make_references
+        for keys in list(wb_cite.GIS_KEYS.values()) + [[k for k, _, _ in wb_cite.MIXSIAR], wb_cite.CORE]:
+            for k in keys:
+                self.assertIn(k, wb_cite.REFS)
+        cat = wb_cite.catalogue("en")
+        self.assertEqual(sum(len(g["refs"]) for g in cat["groups"]), len(set(r for g in cat["groups"] for r in g["refs"])))
+        self.assertEqual(open(os.path.join(ROOT, "workbench", "docs", "references.md"), encoding="utf8").read(), make_references.render())
+
+    def test_results_carry_the_required_citations(self):
+        import wb_cite
+        c = wb_cite.for_gis("sdm", {"model": "maxent", "cv": "block", "threshold": "maxsss", "project_groups": ["MH"], "keys": []}, {}, "en")
+        text = " ".join(c["refs"])
+        for must in ("Phillips SJ, Anderson RP, Schapire RE (2006)", "Phillips SJ, Dudík M (2008)", "Opening the black box", "Fithian", "Roberts", "Liu C"):
+            self.assertIn(must, text)
+        self.assertIn("maxent.jar", c["notices"][0])
+        self.assertNotIn("Phillips SJ, Anderson RP, Schapire RE (2006)", " ".join(wb_cite.for_gis("sdm", {"model": "rf", "keys": []}, {}, "en")["refs"]))
+        spd = wb_cite.for_gis("spd", {}, {}, "ko")
+        self.assertIn("IntCal20", " ".join(spd["refs"]))
+        out = wb_cite.attach("gis", {"op": "pattern", "lang": "en"}, {"tables": {"x": 1}})
+        self.assertIn("Clark PJ", " ".join(out["citations"]["refs"]))
+        self.assertIn("Archaeo-Science Workbench", out["citations"]["software"])
+
+    def test_mixsiar_references_follow_the_model_options(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        from dietmix import report
+        from types import SimpleNamespace as NS
+        base = report.mixsiar_references([NS(ok=True, spec=NS(error="process", factors=[], continuous=None))])
+        self.assertTrue(any("zenodo.1209993" in r for r in base))
+        self.assertTrue(any("Moore JW" in r for r in base))
+        self.assertFalse(any("Semmens BX, Ward EJ, Moore JW, Darimont" in r for r in base))
+        self.assertFalse(any("e9672" in r for r in base))
+        full = report.mixsiar_references([NS(ok=True, spec=NS(error="resid*process", factors=[NS(random=True)], continuous=NS(name="age")))])
+        for must in ("e9672", "e6187", "Francis TB"):
+            self.assertTrue(any(must in r for r in full), must)
+
+
 if __name__ == "__main__":
     unittest.main()

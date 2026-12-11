@@ -131,6 +131,10 @@
       <div class="btnrow"><button type="button" class="btn primary" data-rep="zip">${esc(t("rep_zip"))}</button><button type="button" class="btn" data-rep="docx">${esc(t("rep_docx"))}</button>
       <button type="button" class="btn" data-rep="html">${esc(t("rep_html"))}</button><button type="button" class="btn" data-rep="print">${esc(t("rep_print"))}</button>
       <button type="button" class="btn" data-xlsx="1">${esc(t("dl_all_xlsx"))}</button></div></div>`);
+    const ct = res.citations;
+    if (ct) parts.push(`<details class="cites"><summary>${esc(LANG.cur === "en" ? `How to cite, and references for this result (${ct.refs.length})` : `인용 안내와 이 결과의 참고문헌 (${ct.refs.length}건)`)}</summary>
+      <ul class="small">${ct.notices.map((n) => `<li>${esc(n)}</li>`).join("")}</ul><ol class="small">${ct.refs.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>
+      <div class="btnrow"><button type="button" class="btn tiny" data-cite="1">${esc(LANG.cur === "en" ? "Copy references" : "참고문헌 복사")}</button></div></details>`);
     if (res.notes && res.notes.length) parts.push(`<div class="notes"><b data-i18n="notes"></b><ul>${res.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`);
     const figs = Object.entries(res.figures || {});
     for (const [k, f] of figs) {
@@ -167,6 +171,8 @@
     const meta = () => Object.assign({ lang: LANG.cur, prefix }, metaFn ? metaFn(res) : {});
     const xb = $("[data-xlsx]", box);
     if (xb) xb.addEventListener("click", () => XLSX.writeFile(WBReport.resultsWorkbook(res, meta()), `${prefix}_results.xlsx`));
+    const citeB = $("[data-cite]", box);
+    if (citeB && ct) citeB.addEventListener("click", async () => { try { await navigator.clipboard.writeText(ct.notices.join("\n") + "\n\n" + ct.refs.join("\n")); toast(t("copied")); } catch (e) { toast(e.message); } });
     const cb = $("[data-copy]", box);
     if (cb && sm) cb.addEventListener("click", async () => {
       const text = `${t("sum_methods")}\n${sm.methods}\n\n${t("sum_findings")}\n${sm.findings.map((f) => "- " + f).join("\n")}`;

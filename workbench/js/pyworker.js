@@ -2,7 +2,7 @@
  * then answers {id, name, payload} messages with {id, ok, result | error}. Runs off the main
  * thread so the page stays responsive during kriging or permutation tests. */
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
-const MODULES = ["wb_common.py", "wb_stats.py", "wb_profile.py", "wb_report.py", "wb_isoscape.py", "wb_gis.py", "wb_sdm.py", "wb_sdmprep.py", "wb_spd.py", "wb_api.py"];
+const MODULES = ["wb_common.py", "wb_stats.py", "wb_profile.py", "wb_report.py", "wb_cite.py", "wb_isoscape.py", "wb_gis.py", "wb_sdm.py", "wb_sdmprep.py", "wb_spd.py", "wb_api.py"];
 let py = null;
 let ready = null;
 

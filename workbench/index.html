@@ -35,6 +35,7 @@
     <button role="tab" data-tab="diet" data-i18n="tab_diet">식단(MixSIAR)</button>
     <button role="tab" data-tab="gis" data-i18n="tab_gis">공간·환경(GIS)</button>
     <button role="tab" data-tab="registry" data-i18n="tab_registry">공개 자료실</button>
+    <button role="tab" data-tab="manual" data-i18n="tab_manual">설명서·인용</button>
   </nav>
 </header>
 
@@ -48,7 +49,9 @@
       <a class="card" href="#diet"><h3 data-i18n="tab_diet"></h3><p data-i18n="card_diet"></p><span class="go" data-i18n="open"></span></a>
       <a class="card" href="#gis"><h3 data-i18n="tab_gis"></h3><p data-i18n="card_gis"></p><span class="go" data-i18n="open"></span></a>
       <a class="card" href="#registry"><h3 data-i18n="tab_registry"></h3><p data-i18n="card_registry"></p><span class="go" data-i18n="open"></span></a>
+      <a class="card" href="#manual"><h3 data-i18n="tab_manual"></h3><p data-i18n="card_manual"></p><span class="go" data-i18n="open"></span></a>
     </div>
+    <div class="callout"><b data-i18n="cite_title"></b><p data-i18n="cite_lead"></p></div>
     <div class="callout"><b data-i18n="roadmap_title"></b><p data-i18n="roadmap_items"></p></div>
     <p class="muted small" data-i18n="engine_first"></p>
   </section>
@@ -130,6 +133,9 @@
       <a class="btn" href="https://github.com/rlawlsdn2456/dietmix/issues/new?template=dataset.yml" target="_blank" rel="noopener" data-i18n="registry_submit"></a>
     </div>
   </section>
+  <section id="tab-manual" class="tab" hidden>
+    <div class="manual" id="manual-body"></div>
+  </section>
 </main>
 
 <footer class="wrap foot">
@@ -146,5 +152,6 @@
 <script src="js/gis.js"></script>
 <script src="js/sdm.js"></script>
 <script src="js/layout.js"></script>
+<script src="js/manual.js"></script>
 </body>
 </html>

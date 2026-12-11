@@ -1,5 +1,14 @@
 # Changelog
 
+## Workbench 0.7.0 (2026-12-11)
+
+- **Citations with every result** (`workbench/py/wb_cite.py`). Each analysis returns the citation notices and the references for the methods, models and data it used; they are shown under the summary, and written to the HTML and Word reports (chapter 6), the summary text of the ZIP and a sheet of the results workbook.
+  - MaxEnt results state that the Maxent program is not run (the model is re-implemented), name the papers to cite (Phillips et al. 2006; Phillips & Dudík 2008; Phillips et al. 2017) and what to report instead of a Maxent version.
+  - Radiocarbon results require IntCal20 / Marine20; map results ask for data credits.
+- **MixSIAR citation requirements in dietmix.** Reports and the browser app list the MixSIAR manual (doi:10.5281/zenodo.1209993), Stock et al. (2018), Moore & Semmens (2008), Parnell et al. (2013) and Stock & Semmens (2016) always, and Parnell et al. (2010), Semmens et al. (2009) and Francis et al. (2011) when the fitted models use a residual error term, random effects or a continuous effect; Ward et al. (2010) for source uncertainty.
+- **Manual & citing tab** with a Korean manual (what each method does, step-by-step use of every tab, MaxEnt explained after Phillips' 2017 tutorial with a table of differences from the Maxent program, troubleshooting) and a shorter English one; `workbench/docs/references.md` is generated from `wb_cite.py` (`scripts/make_references.py`).
+- **Experimental RustGIS process plug-in** (`plugins/rustgis-archaeo`): point pattern, radiocarbon SPD and MaxEnt tools that call the workbench's Python; checked against the plug-in protocol, not yet inside RustGIS.
+
 ## Workbench 0.6.0 (2026-12-09)
 
 - **MaxEnt · SDM workbench** in the GIS tab (`js/sdm.js`, `py/wb_sdmprep.py`); the existing ④ panel is unchanged. Open it with the switch at the top of the GIS panel or `#sdm`.

@@ -29,6 +29,7 @@ dietmix is an independent implementation. It contains no MixSIAR, JAGS or R code
     - Fithian & Hastie 2013; Phillips et al. 2017
     - Barnes et al. 2014 (priority-flood); O'Callaghan & Mark 1984 (D8); Beven & Kirkby 1979 (TWI)
     - Shennan et al. 2013; Timpson et al. 2014; Crema & Bevan 2021
-    - No code from QGIS plugins, elapid, maxnet or rcarbon is included.
+    - No code from QGIS plugins, elapid, maxnet, rcarbon, Maxent or MixSIAR is included.
+  - **Citation requests honoured.** MixSIAR (https://github.com/brianstock/MixSIAR#citing-mixsiar) and Maxent (Phillips 2017, tutorial and home page) ask users to cite specific papers; the workbench repeats those requests with every relevant result. The complete reference list is `workbench/docs/references.md`.
 - **Example data.** `workbench/examples/gis_example.xlsx` is synthetic (CC0).
 

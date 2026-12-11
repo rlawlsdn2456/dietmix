@@ -1,4 +1,7 @@
-"""Species / site distribution models (SDM) for presence and background data.
+"""Citation requirement: results of the MaxEnt option must cite Phillips, Anderson & Schapire (2006), Phillips & Dudik (2008)
+and Phillips et al. (2017). This module re-implements the Maxent model and contains no Maxent code (see wb_cite.py).
+
+Species / site distribution models (SDM) for presence and background data.
 
 MaxEnt is fitted as an infinitely weighted logistic regression (Fithian & Hastie 2013; Renner & Warton 2013),
 the formulation also used by maxnet (Phillips et al. 2017) and elapid (Anderson 2023):

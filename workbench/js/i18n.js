@@ -2,6 +2,9 @@
 const I18N = {
   ko: {
     brand: "고고 자연과학 워크벤치", brand_sub: "동위원소·고환경 자료의 통계·아이소스케이프·지도",
+    tab_manual: "설명서·인용", card_manual: "각 분석 방법의 이해, 탭별 사용 순서, 반드시 지킬 인용 사항과 참고문헌 전체 목록.",
+    cite_title: "결과를 쓸 때 반드시 인용",
+    cite_lead: "식단 탭은 MixSIAR의 모형 구조를, 분포 모형은 Maxent의 모형을 독립적으로 다시 구현한 것입니다(두 프로그램의 코드는 포함하지 않음). 발표할 때는 이 워크벤치와 함께 MixSIAR 매뉴얼(Stock & Semmens 2016, doi:10.5281/zenodo.1209993)·Stock et al. (2018), Maxent(Phillips et al. 2006; Phillips & Dudík 2008; Phillips et al. 2017), 보정곡선 IntCal20(Reimer et al. 2020)을 인용하십시오. 분석마다 해당 문헌이 결과와 보고서에 자동으로 붙습니다. 전체 목록은 ‘설명서·인용’ 탭에 있습니다.",
     tab_home: "처음", tab_stats: "통계·시각화", tab_iso: "아이소스케이프", tab_diet: "식단(MixSIAR)", tab_gis: "공간·환경(GIS)", gis_map: "지도와 레이어", gis_layout: "조판(지도 도판) 편집", card_gis: "DEM(지형 타일·국토지리정보원·NASA·GEE) 불러오기, 음영기복·경사·향·등고선, 보행 권역, 가시권, 점 패턴·핫스폿·커널밀도, 입지 분석, MaxEnt·SDM(고기후 투영), 방사성탄소 SPD, 그리고 QGIS 조판관리자 같은 지도 도판 편집.", tab_registry: "공개 자료실",
     engine_idle: "파이썬 대기", engine_loading: "파이썬 준비 중", engine_ready: "파이썬 준비됨", engine_error: "파이썬 오류",
     engine_first: "처음 한 번은 파이썬 계산 엔진(약 30MB)을 내려받아 1분 정도 걸립니다. 이후에는 브라우저에 저장됩니다.",
@@ -71,6 +74,9 @@ const I18N = {
   },
   en: {
     brand: "Archaeo-Science Workbench", brand_sub: "Statistics, isoscapes and maps for isotope and palaeo-environmental data",
+    tab_manual: "Manual & citing", card_manual: "What each method does, step-by-step use of every tab, what you must cite, and the full reference list.",
+    cite_title: "What to cite when you publish results",
+    cite_lead: "The diet tab re-implements the MixSIAR model structure and the distribution models re-implement the Maxent model (no code of either program is included). Cite this workbench together with the MixSIAR manual (Stock & Semmens 2016, doi:10.5281/zenodo.1209993) and Stock et al. (2018), Maxent (Phillips et al. 2006; Phillips & Dudík 2008; Phillips et al. 2017) and IntCal20 (Reimer et al. 2020). Each result and report lists the references that apply; the full list is under 'Manual & citing'.",
     tab_home: "Home", tab_stats: "Statistics", tab_iso: "Isoscapes", tab_diet: "Diet (MixSIAR)", tab_gis: "Space & environment (GIS)", gis_map: "Map and layers", gis_layout: "Map layout editor", card_gis: "DEMs (terrain tiles, NGII, NASA, GEE), hillshade, slope, aspect, contours, walking catchments, viewsheds, point patterns, hot spots, kernel density, site location analysis, MaxEnt and SDM (palaeoclimate projection), radiocarbon SPD, and a QGIS-style layout editor for map figures.", tab_registry: "Data registry",
     engine_idle: "Python idle", engine_loading: "Loading Python", engine_ready: "Python ready", engine_error: "Python error",
     engine_first: "The first time, the Python engine (about 30 MB) is downloaded, which takes about a minute. It is cached afterwards.",

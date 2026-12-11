@@ -544,6 +544,23 @@
     "해양·담수 자원 비중이 큰 개체의 방사성탄소연대에는 저장고 효과가 있을 수 있습니다. 해양식이비율·ΔR 열로 혼합곡선 보정을 적용하거나 해석 시 명시하세요.",
     "성별·연령·병리와 식단의 연관은 인과관계를 의미하지 않습니다. 표본 수, 매장 맥락, 보존 편향을 함께 고려하세요.",
   ];
+  // MixSIAR asks users to cite its manual and the papers behind the options used (github.com/brianstock/MixSIAR#citing-mixsiar)
+  const MIXSIAR_NOTICE = "dietmix는 MixSIAR(Stock & Semmens 2016; Stock et al. 2018)의 모형 구조를 독립적으로 다시 구현한 것으로, MixSIAR의 코드를 포함하지 않습니다. MixSIAR 저자들의 인용 요청에 따라, 이 결과를 논문·보고서에 쓸 때는 dietmix와 함께 아래 MixSIAR 문헌(사용한 모형 옵션에 해당하는 것)을 인용해야 합니다.";
+  function mixsiarRefs() {
+    const ok = state.results.filter((r) => !r.error);
+    const refs = [
+      "Stock BC, Semmens BX (2016) MixSIAR GUI User Manual. Version 3.1. https://github.com/brianstock/MixSIAR. doi:10.5281/zenodo.1209993. [MixSIAR 매뉴얼: dietmix가 따르는 모형 구조]",
+      "Stock BC, Jackson AL, Ward EJ, Parnell AC, Phillips DL, Semmens BX (2018) Analyzing mixing systems using a new generation of Bayesian tracer mixing models. PeerJ 6:e5096. https://doi.org/10.7717/peerj.5096 [MixSIAR 모형 틀]",
+      "Moore JW, Semmens BX (2008) Incorporating uncertainty and prior information into stable isotope mixing models. Ecology Letters 11:470–480. [베이지안 혼합모형(MixSIR)]",
+      "Parnell AC, Phillips DL, Bearhop S, Semmens BX, Ward EJ, Moore JW, Jackson AL, Grey J, Kelley DJ, Inger R (2013) Bayesian stable isotope mixing models. Environmetrics 24:387–399. [모형의 수학적 기술]",
+      "Stock BC, Semmens BX (2016) Unifying error structures in commonly used biotracer mixing models. Ecology 97:2562–2569. [오차 구조: 과정 / 잔차 / 과정×잔차]",
+    ];
+    if (!ok.length || ok.some((r) => String(r.spec.error || state.wb.settings.error).includes("resid"))) refs.push("Parnell AC, Inger R, Bearhop S, Jackson AL (2010) Source partitioning using stable isotopes: coping with too much variation. PLoS ONE 5:e9672. [잔차 오차항(SIAR)]");
+    if (ok.some((r) => r.spec.factors.some((f) => f.random))) refs.push("Semmens BX, Ward EJ, Moore JW, Darimont CT (2009) Quantifying inter- and intra-population niche variability using hierarchical Bayesian stable isotope mixing models. PLoS ONE 4:e6187. [위계 구조·무작위효과]");
+    if (ok.some((r) => r.spec.continuous)) refs.push("Francis TB, Schindler DE, Holtgrieve GW, Larson ER, Scheuerell MD, Semmens BX, Ward EJ (2011) Habitat structure determines resource use by zooplankton in temperate lakes. Ecology Letters 14:364–372. [연속 효과]");
+    refs.push("Ward EJ, Semmens BX, Schindler DE (2010) Including source uncertainty and prior information in the analysis of stable isotope mixing models. Environmental Science & Technology 44:4645–4650. [식이원 불확실성]");
+    return refs.concat(REFS.filter((x) => !x.startsWith("Stock BC")));
+  }
   const REFS = [
     "Stock BC, Jackson AL, Ward EJ, Parnell AC, Phillips DL, Semmens BX (2018) Analyzing mixing systems using a new generation of Bayesian tracer mixing models. PeerJ 6:e5096.",
     "Stock BC, Semmens BX (2016) Unifying error structures in commonly used biotracer mixing models. Ecology 97:2562–2569.",
@@ -789,7 +806,7 @@
     if (maps.length) b += `<h2>6. 지도로 보는 지역 차이</h2>` + maps.map((m) => `<h3>${esc(m.L.label)}</h3>${figure(m.svg, "원 크기: 개체 수 · 점선: 좌표가 없어 지역 중심(대략)에 표시")}${table(m.table, { nd: m.L.kind === "pie" ? 3 : 2 })}`).join("");
     b += `<h2>${maps.length ? 7 : 6}. 모형 비교 (PSIS-LOO)</h2>` + (state.comparisons.map((c) => `<h3>${esc(c.label)} (n=${c.n})</h3>${table(c.table, { nd: 2 })}`).join("") || "<p>같은 개체를 공유하는 모형 쌍이 없습니다.</p>");
     const sec = maps.length ? 8 : 7;
-    b += `<h2>${sec}. 방법 서술과 해석상 유의점</h2><div class="methods">${esc(methodsText())}</div><ul>${CAVEATS.map((c) => `<li>${esc(c)}</li>`).join("")}</ul><h3>참고문헌</h3><ol class="meta">${REFS.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
+    b += `<h2>${sec}. 방법 서술과 해석상 유의점</h2><div class="methods">${esc(methodsText())}</div><ul>${CAVEATS.map((c) => `<li>${esc(c)}</li>`).join("")}</ul><h3>인용 안내 (반드시 인용)</h3><p class="meta">${esc(MIXSIAR_NOTICE)}</p><h3>참고문헌</h3><ol class="meta">${mixsiarRefs().map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
     b += `<h2>${sec + 1}. 재현 정보</h2>${table([{ "항목": "입력 파일", "값": state.fileName }, { "항목": "MCMC", "값": JSON.stringify(state.runInfo.run) }, { "항목": "seed", "값": String(state.runInfo.seed) }, { "항목": "소요 시간", "값": state.runInfo.seconds.toFixed(0) + "초" }, { "항목": "소프트웨어", "값": `dietmix ${D.VERSION} (browser)` }])}`;
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>식단 기여도 분석 보고서</title><style>${css}</style></head><body><main class="report">${b}</main></body></html>`;
   }

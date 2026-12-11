@@ -174,6 +174,13 @@
 - 표: 표마다 CSV, 전체를 엑셀 한 파일로.
 - 아이소스케이프 지도: QGIS용 Esri ASCII 격자(`.asc`, 예측값·표준오차)와 `.prj`(WGS84), 지점 CSV, 구글 어스용 KML, GeoJSON. 웹 지도(OpenStreetMap·OpenTopoMap, 선택적으로 VWorld 키)에 겹쳐 보고, 지점을 누르면 구글 어스로 열 수 있습니다.
 
+## 설명서와 인용
+
+- 사이트의 **설명서·인용** 탭(`#manual`)에 방법 이해, 탭별 사용 순서, 인용 사항, 참고문헌 전체가 있습니다. 원문: `docs/manual.ko.md`, `docs/manual.en.md`, `docs/references.md`.
+- 모든 분석 결과에 그 분석의 인용 안내와 참고문헌이 붙고, 보고서·ZIP·결과 엑셀에도 들어갑니다(`py/wb_cite.py`).
+- 식단 탭은 MixSIAR의 모형 구조를, MaxEnt는 Maxent의 모형을 독립적으로 다시 구현한 것입니다. 발표할 때 MixSIAR 매뉴얼(Stock & Semmens 2016)·Stock et al. (2018)과 Phillips et al. (2006, 2017)·Phillips & Dudík (2008)을 인용해야 합니다.
+- RustGIS용 시험 플러그인: `../plugins/rustgis-archaeo`.
+
 ## 통계적 유의성 해석 요령
 - **집단 비교:** 정규성(Shapiro)과 등분산(Levene) 결과로 권장 검정에 ✓ 표시를 합니다. 효과크기(η², ε², g, r)를 p값과 함께 보고하세요.
 - **아이소스케이프:** Moran's I(원값)의 순열 p < 0.05이면 공간 자기상관이 있어 보간 근거가 있습니다. 교차검증 잔차의 Moran's I가 유의하지 않으면 모형이 공간 구조를 충분히 설명한 것입니다. RMSSE가 1에 가까우면 표준오차가 적절합니다. 변이도 점이 순열 포락선 밖에 있으면 무작위 배치로 설명되지 않는 공간 구조입니다.

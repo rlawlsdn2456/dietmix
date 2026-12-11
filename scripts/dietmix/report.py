@@ -153,6 +153,44 @@ REFERENCES = [
 ]
 
 
+# MixSIAR asks users to cite the manual and the papers behind the options they use
+# (https://github.com/brianstock/MixSIAR#citing-mixsiar). dietmix re-implements that model structure,
+# so reports list the same papers, chosen by the options of the fitted models.
+MIXSIAR_ALWAYS = [
+    "Stock BC, Semmens BX (2016) MixSIAR GUI User Manual. Version 3.1. https://github.com/brianstock/MixSIAR. doi:10.5281/zenodo.1209993. [MixSIAR 매뉴얼: dietmix가 따르는 모형 구조]",
+    "Stock BC, Jackson AL, Ward EJ, Parnell AC, Phillips DL, Semmens BX (2018) Analyzing mixing systems using a new generation of Bayesian tracer mixing models. PeerJ 6:e5096. https://doi.org/10.7717/peerj.5096 [MixSIAR 모형 틀]",
+    "Moore JW, Semmens BX (2008) Incorporating uncertainty and prior information into stable isotope mixing models. Ecology Letters 11:470–480. [베이지안 혼합모형(MixSIR)]",
+    "Parnell AC, Phillips DL, Bearhop S, Semmens BX, Ward EJ, Moore JW, Jackson AL, Grey J, Kelley DJ, Inger R (2013) Bayesian stable isotope mixing models. Environmetrics 24:387–399. [모형의 수학적 기술]",
+    "Stock BC, Semmens BX (2016) Unifying error structures in commonly used biotracer mixing models. Ecology 97:2562–2569. [오차 구조: 과정 / 잔차 / 과정×잔차]",
+]
+MIXSIAR_RESID = "Parnell AC, Inger R, Bearhop S, Jackson AL (2010) Source partitioning using stable isotopes: coping with too much variation. PLoS ONE 5:e9672. [잔차 오차항(SIAR)]"
+MIXSIAR_RANDOM = "Semmens BX, Ward EJ, Moore JW, Darimont CT (2009) Quantifying inter- and intra-population niche variability using hierarchical Bayesian stable isotope mixing models. PLoS ONE 4:e6187. [위계 구조·무작위효과]"
+MIXSIAR_CONT = "Francis TB, Schindler DE, Holtgrieve GW, Larson ER, Scheuerell MD, Semmens BX, Ward EJ (2011) Habitat structure determines resource use by zooplankton in temperate lakes. Ecology Letters 14:364–372. [연속 효과]"
+MIXSIAR_SOURCE = "Ward EJ, Semmens BX, Schindler DE (2010) Including source uncertainty and prior information in the analysis of stable isotope mixing models. Environmental Science & Technology 44:4645–4650. [식이원 불확실성]"
+MIXSIAR_NOTICE = ("dietmix는 MixSIAR(Stock & Semmens 2016; Stock et al. 2018)의 모형 구조를 독립적으로 다시 구현한 것으로, MixSIAR의 코드를 포함하지 않습니다. "
+                  "MixSIAR 저자들의 인용 요청에 따라, 이 결과를 논문·보고서에 쓸 때는 dietmix와 함께 아래 MixSIAR 문헌(사용한 모형 옵션에 해당하는 것)을 인용해야 합니다.")
+
+
+def mixsiar_references(results) -> list:
+    """MixSIAR papers to cite for the fitted models (manual and framework always; the others by option)."""
+    refs = list(MIXSIAR_ALWAYS)
+    ok = [r for r in results if getattr(r, "ok", False)]
+    if any("resid" in str(r.spec.error) for r in ok) or not ok:
+        refs.append(MIXSIAR_RESID)
+    if any(f.random for r in ok for f in r.spec.factors):
+        refs.append(MIXSIAR_RANDOM)
+    if any(r.spec.continuous is not None for r in ok):
+        refs.append(MIXSIAR_CONT)
+    refs.append(MIXSIAR_SOURCE)
+    return refs
+
+
+def all_references(out) -> list:
+    mix = mixsiar_references(out.results)
+    heads = {x.split(" [")[0][:60] for x in mix}
+    return mix + [x for x in REFERENCES if x[:60] not in heads and not x.startswith(("Stock BC", "Parnell AC, Phillips"))]
+
+
 def methods_text(out) -> str:
     wb = out.wb
     r0 = next((r for r in out.results if r.ok), None)
@@ -382,7 +420,8 @@ def build(out, out_dir: str, title: Optional[str] = None) -> Dict[str, str]:
     sec("methods", "8. 방법 서술(논문용 초안)과 해석상 유의점")
     H.append(f"<div class='methods'><p>{ESC(methods_text(out))}</p></div>")
     H.append("<h4>해석상 유의점</h4><ul>" + "".join(f"<li>{ESC(c)}</li>" for c in CAVEATS) + "</ul>")
-    H.append("<h4>참고문헌</h4><ol class='meta'>" + "".join(f"<li>{ESC(x)}</li>" for x in REFERENCES) + "</ol>")
+    H.append(f"<h4>인용 안내 (반드시 인용)</h4><p class='meta'>{ESC(MIXSIAR_NOTICE)}</p>")
+    H.append("<h4>참고문헌</h4><ol class='meta'>" + "".join(f"<li>{ESC(x)}</li>" for x in all_references(out)) + "</ol>")
 
     sec("repro", "9. 재현 정보")
     info = pd.DataFrame([
