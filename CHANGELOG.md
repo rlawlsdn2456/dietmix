@@ -1,5 +1,9 @@
 # Changelog
 
+## Workbench 0.9.1 (2026-12-20)
+
+- **Isotopic niche**: Bayesian standard ellipse areas SEA_B (conjugate inverse-Wishart posterior of the covariance, 4000 draws; median and 95% interval, boxplot with SEAc marked) and pairwise P(A < B); Layman metrics (NR, CR, TA, CD, NND, SDNND) per group; a figure editor under the niche plot (group colours, ellipse level SEAc or 50–99% prediction, hull and points, axis limits and labels, title, legend, size) that redraws in the engine and updates the downloads.
+
 ## Workbench 0.9.0 (2026-12-20)
 
 - **Isotope–spatial recipes R1–R9** (`workbench/py/wb_recipes.py`, `js/recipes.js`, GIS tab ⑥): LISA and Gi* with FDR on covariate residuals; covariate isoscapes (IDW, OK, regression kriging, random forest) with mean and SD rasters and spatial-block cross-validated RMSE; geographic assignment (posterior surfaces, top-area share, QA curve); palaeoclimate delta method; sea-level scenarios; sequential-tooth cosine fits in the T12 columns; integration of assignment, habitat and travel time; a raster calculator.

@@ -13,7 +13,7 @@ The workbench contains no code of either program: both model structures are re-i
 
 from __future__ import annotations
 
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 URL = "https://rlawlsdn2456.github.io/dietmix/workbench/"
 
 REFS = {

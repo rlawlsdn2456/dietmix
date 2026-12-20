@@ -392,21 +392,46 @@ def ellipse_overlap(e1, e2, res=500):
     return float(m.mean() * (x1 - x0) * (y1 - y0))
 
 
-def fig_niche(df, x, y, gcol, ells, lang, group_label=None):
-    fig, ax = plt.subplots(figsize=(6.4, 5.0))
+def sea_b(x, y, draws=4000, seed=1):
+    """Bayesian standard ellipse areas: Sigma | data ~ inverse-Wishart(n − 1, S) (Jeffreys prior; conjugate draws, not SIBER's JAGS MCMC)."""
+    n = len(x)
+    if n < 4:
+        return None
+    S = np.cov(x, y) * (n - 1)
+    sig = stats.invwishart(df=n - 1, scale=S).rvs(size=draws, random_state=np.random.default_rng(seed))
+    return math.pi * np.sqrt(np.linalg.det(sig))
+
+
+def layman(x, y):
+    """Layman et al. (2007) metrics on the points given (x = δ13C, y = δ15N)."""
+    from scipy.spatial import cKDTree
+    pts = np.column_stack([x, y])
+    cd = np.hypot(*(pts - pts.mean(axis=0)).T)
+    nnd = cKDTree(pts).query(pts, k=2)[0][:, 1] if len(pts) > 1 else np.array([np.nan])
+    return [float(np.ptp(y)), float(np.ptp(x)), hull_area(x, y), float(cd.mean()), float(nnd.mean()), float(nnd.std(ddof=1)) if len(nnd) > 1 else float("nan")]
+
+
+NICHE = {}   # data of the last niche analysis, kept so the figure can be restyled without rerunning
+
+
+def fig_niche(df, x, y, gcol, ells, lang, group_label=None, style=None):
+    st = style or {}
     levels = list(ells)
-    cols = colors_for(levels)
+    cols = dict(colors_for(levels), **{k: v for k, v in (st.get("colors") or {}).items() if k in ells and v})
+    lvl = float(st.get("level") or 0.0)            # 0 = standard ellipse (SEAc, about 40 %), else a prediction level such as 0.95
+    k = math.sqrt(stats.chi2.ppf(lvl, 2)) if 0 < lvl < 1 else 1.0
+    fig, ax = plt.subplots(figsize=(float(st.get("width") or 6.4), float(st.get("height") or 5.0)))
     t = np.linspace(0, 2 * math.pi, 200)
     for lv in levels:
         s = df[df[gcol] == lv][[x, y]].dropna()
         c = cols[lv]
-        ax.scatter(s[x], s[y], s=16, color=c, alpha=0.5, lw=0)
+        if st.get("points", True):
+            ax.scatter(s[x], s[y], s=float(st.get("size") or 16), color=c, alpha=float(st.get("alpha") or 0.5), lw=0)
         e = ells[lv]
         vals, vecs = np.linalg.eigh(e["cov_c"])
-        circ = np.column_stack([np.cos(t), np.sin(t)]) * np.sqrt(vals)
-        pts = circ @ vecs.T + np.array(e["mean"])
-        ax.plot(pts[:, 0], pts[:, 1], color=c, lw=1.8, label=f"{lv} (n={e['n']}, SEAc={e['seac']:.2f})")
-        if len(s) >= 3:
+        pts = (np.column_stack([np.cos(t), np.sin(t)]) * np.sqrt(vals) * k) @ vecs.T + np.array(e["mean"])
+        ax.plot(pts[:, 0], pts[:, 1], color=c, lw=float(st.get("lw") or 1.8), label=f"{lv} (n={e['n']}, SEAc={e['seac']:.2f})")
+        if st.get("hull", True) and len(s) >= 3:
             from scipy.spatial import ConvexHull
             try:
                 h = ConvexHull(s.values)
@@ -414,13 +439,26 @@ def fig_niche(df, x, y, gcol, ells, lang, group_label=None):
                 ax.plot(hp[:, 0], hp[:, 1], color=c, lw=0.8, ls=(0, (2, 2)), alpha=0.7)
             except Exception:
                 pass
-    ax.set_xlabel(pretty_var(x))
-    ax.set_ylabel(pretty_var(y))
-    ax.legend(fontsize=8, loc="best", title=group_label)
-    ax.set_title(tr(lang, "실선: 표준타원(SEAc, 약 40% 자료) · 점선: 볼록껍질(TA)", "solid: standard ellipse (SEAc, ~40% of data) · dotted: convex hull (TA)"),
-                 fontsize=8.5, color=MUTED, loc="left")
+    ax.set_xlabel(st.get("xlabel") or pretty_var(x))
+    ax.set_ylabel(st.get("ylabel") or pretty_var(y))
+    lim = lambda a, b: (float(a) if a not in (None, "") else None, float(b) if b not in (None, "") else None)  # noqa: E731
+    ax.set_xlim(*lim(st.get("xmin"), st.get("xmax")))
+    ax.set_ylim(*lim(st.get("ymin"), st.get("ymax")))
+    if st.get("legend", "best") != "none":
+        ax.legend(fontsize=8, loc=st.get("legend", "best"), title=group_label)
+    what = tr(lang, "표준타원(SEAc, 약 40% 자료)", "standard ellipse (SEAc, ~40% of data)") if k == 1.0 else tr(lang, f"{lvl:.0%} 예측 타원", f"{lvl:.0%} prediction ellipse")
+    ax.set_title(st.get("title") or tr(lang, f"실선: {what}" + (" · 점선: 볼록껍질(TA)" if st.get("hull", True) else ""), f"solid: {what}" + (" · dotted: convex hull (TA)" if st.get("hull", True) else "")),
+                 fontsize=8.5 if not st.get("title") else 10, color=MUTED if not st.get("title") else INK2, loc="left")
     fig.tight_layout()
     return fig
+
+
+def niche_restyle(style, lang="ko"):
+    """Redraw the last niche figure with the user's style (colours, ellipse level, axes, labels)."""
+    if not NICHE:
+        raise ValueError(tr(lang, "먼저 니치 분석을 실행하세요.", "Run the niche analysis first."))
+    f = fig_out("stats_niche", NICHE["title"], fig_niche(NICHE["df"], NICHE["x"], NICHE["y"], NICHE["g"], NICHE["ells"], lang, NICHE["label"], style))
+    return {"svg": f["svg"], "key": "stats_niche"}
 
 
 def fig_interaction(df, v, a, b, lang, la=None, lb=None):
@@ -769,6 +807,7 @@ def run(records: List[dict], opts: dict) -> dict:
 
     # ---------------------------------------------------------- isotopic niche (SEAc)
     xy = [v for v in (opts.get("xy") or vars_[:2]) if v in vars_]
+    niche_style = None
     if opts.get("niche") and len(xy) == 2 and gcol:
         ells = {}
         rows = []
@@ -787,8 +826,47 @@ def run(records: List[dict], opts: dict) -> dict:
             df_tmp = df.copy()
             df_tmp[gcol] = df_tmp[gcol].astype(str)
             df_tmp.loc[df[gcol].isna(), gcol] = None
-            figures["niche"] = fig_out("stats_niche", T("동위원소 니치 (표준타원 SEAc)", "Isotopic niche (standard ellipses, SEAc)"),
-                                       fig_niche(df_tmp, xy[0], xy[1], gcol, ells, lang, color[0]))
+            ntitle = T("동위원소 니치 (표준타원 SEAc)", "Isotopic niche (standard ellipses, SEAc)")
+            NICHE.clear()
+            NICHE.update(df=df_tmp, x=xy[0], y=xy[1], g=gcol, ells=ells, label=color[0], title=ntitle)
+            figures["niche"] = fig_out("stats_niche", ntitle, fig_niche(df_tmp, xy[0], xy[1], gcol, ells, lang, color[0]))
+            niche_style = {"groups": list(ells), "colors": colors_for(list(ells)), "xlabel": pretty_var(xy[0]), "ylabel": pretty_var(xy[1])}
+            # Layman metrics and Bayesian SEA (SEA_B) per group
+            lrows, post = [], {}
+            for g in ells:
+                s = df_tmp.loc[df_tmp[gcol] == g, xy].dropna()
+                lrows.append([g, len(s)] + layman(s[xy[0]].values, s[xy[1]].values))
+                b = sea_b(s[xy[0]].values, s[xy[1]].values)
+                if b is not None:
+                    post[g] = b
+            tables["niche_layman"] = table(T("Layman 지표", "Layman metrics"), pd.DataFrame(lrows, columns=[L(lang, "group"), "n", f"NR ({pretty_var(xy[1])} " + T("범위)", "range)"),
+                                           f"CR ({pretty_var(xy[0])} " + T("범위)", "range)"), "TA (‰²)", "CD", "NND", "SDNND"]),
+                                           T("Layman et al.(2007) 지표를 집단 안의 개체 값으로 계산했습니다(원 논문은 군집 안 종 평균). NR은 Y축, CR은 X축 범위입니다. TA·NR·CR은 표본 수가 많을수록 커지므로 n이 다른 집단 비교에는 SEAc·SEA_B를 쓰십시오.",
+                                             "Layman et al. (2007) metrics on the individuals of each group (the original uses species means in a community). NR is the Y range, CR the X range. TA, NR and CR grow with n; compare groups of different size with SEAc or SEA_B."))
+            if post:
+                brows = [[g, len(df_tmp.loc[df_tmp[gcol] == g, xy].dropna()), float(np.median(b)), float(np.percentile(b, 2.5)), float(np.percentile(b, 97.5)), ells[g]["seac"]] for g, b in post.items()]
+                tables["niche_seab"] = table(T("베이지안 표준타원 면적 SEA_B (‰²)", "Bayesian standard ellipse area SEA_B (‰²)"),
+                                             pd.DataFrame(brows, columns=[L(lang, "group"), "n", T("중앙값", "median"), "2.5%", "97.5%", "SEAc"]),
+                                             T("공분산의 사후분포(역위샤트, Jeffreys 사전분포)에서 4000번 뽑은 면적입니다. SIBER(Jackson et al. 2011)와 같은 생각이지만 JAGS MCMC가 아닌 켤레 사후분포로 계산해 값이 조금 다를 수 있습니다.",
+                                               "4000 draws from the posterior of the covariance (inverse-Wishart, Jeffreys prior). Same idea as SIBER (Jackson et al. 2011) but from the conjugate posterior, not JAGS MCMC, so values may differ slightly."))
+                if len(post) >= 2:
+                    prow = [[a, b, float(np.mean(post[a] < post[b]))] for a, b in itertools.permutations(post, 2)]
+                    tables["niche_seab_p"] = table(T("SEA_B 비교: P(A < B)", "SEA_B comparison: P(A < B)"),
+                                                   pd.DataFrame(prow, columns=[T("집단 A", "Group A"), T("집단 B", "Group B"), "P(SEA_B A < SEA_B B)"]),
+                                                   T("0.95 이상(또는 0.05 이하)이면 니치 폭 차이가 뚜렷하다고 봅니다.", "Values ≥ 0.95 (or ≤ 0.05) indicate a clear difference in niche width."))
+                fig, ax = plt.subplots(figsize=(max(3.6, 1.1 * len(post) + 2), 4.2))
+                gl = list(post)
+                bp = ax.boxplot([post[g] for g in gl], whis=(2.5, 97.5), showfliers=False, patch_artist=True)
+                for patch, g in zip(bp["boxes"], gl):
+                    patch.set_facecolor(niche_style["colors"][g])
+                    patch.set_alpha(0.55)
+                ax.plot(range(1, len(gl) + 1), [ells[g]["seac"] for g in gl], "x", color="#1a1b1d", ms=7, label="SEAc")
+                ax.set_xticks(range(1, len(gl) + 1), gl, rotation=30 if len(gl) > 4 else 0)
+                ax.set_ylabel("SEA_B (‰²)")
+                ax.legend(fontsize=8)
+                ax.set_title(T("상자: 50%, 수염: 95% 신용구간", "box: 50 %, whiskers: 95 % credible interval"), fontsize=8.5, color=MUTED, loc="left")
+                fig.tight_layout()
+                figures["niche_seab"] = fig_out("stats_niche_seab", T("베이지안 표준타원 면적 (SEA_B)", "Bayesian standard ellipse areas (SEA_B)"), fig)
             if len(ells) >= 2:
                 orow = []
                 for a, b in itertools.combinations(ells, 2):
@@ -868,4 +946,4 @@ def run(records: List[dict], opts: dict) -> dict:
            "twoway": [rlabel(r) for r in tw] if "twoway" in tables else None, "chi": [rlabel(r) for r in ch] if "chi_tab" in tables else None,
            "regress": (rlabel(rg) if rg in roles else rg) if "regress" in tables else None,
            "corr_method": "Spearman" if (opts.get("corr_method") == "spearman") else "Pearson"}
-    return {"tables": tables, "figures": figures, "notes": notes, "n": int(len(df)), "summary": wb_report.stats_summary(tables, ctx, lang)}
+    return {"tables": tables, "figures": figures, "notes": notes, "n": int(len(df)), "niche_style": niche_style, "summary": wb_report.stats_summary(tables, ctx, lang)}

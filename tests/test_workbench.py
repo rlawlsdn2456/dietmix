@@ -591,6 +591,19 @@ class RecipeTests(unittest.TestCase):
         self.assertGreater(S.boyce(rng.beta(5, 1, 200), allp), 0.8)       # presences concentrated at high values
 
 
+class NicheTests(unittest.TestCase):
+    def test_sea_b_and_layman(self):
+        rng = np.random.default_rng(4)
+        x, y = rng.normal(-20, 0.5, 40), rng.normal(9, 0.8, 40)
+        b = wb_stats.sea_b(x, y)
+        seac = wb_stats.standard_ellipse(x, y)["seac"]
+        self.assertLess(abs(np.median(b) - seac) / seac, 0.15)          # posterior centred near SEAc
+        nr, cr, ta, cd, nnd, sd = wb_stats.layman(np.array([0, 2, 0, 2.0]), np.array([0, 0, 3, 3.0]))
+        self.assertEqual((nr, cr, ta), (3.0, 2.0, 6.0))
+        self.assertAlmostEqual(cd, math.hypot(1, 1.5))
+        self.assertAlmostEqual(nnd, 2.0)
+
+
 class FormTests(unittest.TestCase):
     """Data forms S00/T01–T13: the synthetic set passes; broken copies are caught; conversion to the tabs and ChronoScape."""
 

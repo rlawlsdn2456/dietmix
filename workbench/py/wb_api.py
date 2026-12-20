@@ -6,7 +6,7 @@ import traceback
 
 import wb_common
 
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 
 
 def _san(o):
@@ -27,6 +27,9 @@ def call(name: str, payload: str, bufs=None) -> str:
             import wb_stats
             wb_common.close_all("stats_")
             out = wb_stats.run(args["records"], args.get("opts", {}))
+        elif name == "niche_plot":
+            import wb_stats
+            out = wb_stats.niche_restyle(args.get("style") or {}, args.get("lang", "ko"))
         elif name == "profile":
             import wb_profile
             out = wb_profile.profile(args["records"], args.get("opts", {}))

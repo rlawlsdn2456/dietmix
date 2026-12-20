@@ -493,6 +493,37 @@
       recommendations: P.recommendations, dataAoa: [stats.ed.cols].concat(stats.ed.rows),
     };
   }
+  // editor under the niche figure: colours, ellipse level, axes, labels; redrawn in Python (same figure key, so downloads follow)
+  function nicheEditor(box, res) {
+    const ns = res.niche_style, fig = box.querySelector('.fig[data-fig="stats_niche"]');
+    if (!ns || !fig) return;
+    const L2 = (ko, en) => (LANG.cur === "en" ? en : ko);
+    const inp = (k, label, type = "text", v = "", extra = "") => `<div><label>${esc(label)}</label><input data-ns="${k}" type="${type}" value="${esc(v)}" ${extra}></div>`;
+    const ed = document.createElement("details"); ed.className = "more"; ed.open = true;
+    ed.innerHTML = `<summary>${esc(L2("그림 편집", "Edit figure"))}</summary><div class="form">
+      <div class="checks">${ns.groups.map((g) => `<label><input type="color" data-nc="${esc(g)}" value="${esc(ns.colors[g])}"> ${esc(g)}</label>`).join("")}</div>
+      <div class="row3"><div><label>${esc(L2("타원", "Ellipse"))}</label><select data-ns="level">${opt("0", L2("표준타원 SEAc (약 40%)", "standard (SEAc, ~40%)"), true)}${opt("0.5", "50%")}${opt("0.9", "90%")}${opt("0.95", "95%")}${opt("0.99", "99%")}</select></div>
+        <div><label>${esc(L2("범례", "Legend"))}</label><select data-ns="legend">${["best", "upper left", "upper right", "lower left", "lower right", "none"].map((v, i) => opt(v, v === "none" ? L2("숨김", "hidden") : v, !i)).join("")}</select></div>
+        ${inp("size", L2("점 크기", "Point size"), "number", 16, 'min="0" step="2"')}</div>
+      <div class="checks"><label><input type="checkbox" data-ns="hull" checked>${esc(L2("볼록껍질(TA)", "convex hull (TA)"))}</label><label><input type="checkbox" data-ns="points" checked>${esc(L2("점", "points"))}</label></div>
+      <div class="row2">${inp("xmin", "X min", "number", "", 'step="any"')}${inp("xmax", "X max", "number", "", 'step="any"')}</div>
+      <div class="row2">${inp("ymin", "Y min", "number", "", 'step="any"')}${inp("ymax", "Y max", "number", "", 'step="any"')}</div>
+      <div class="row2">${inp("xlabel", L2("X축 이름", "X label"), "text", ns.xlabel)}${inp("ylabel", L2("Y축 이름", "Y label"), "text", ns.ylabel)}</div>
+      ${inp("title", L2("제목 (비우면 설명문)", "Title (empty = caption)"))}
+      <div class="row2">${inp("width", L2("가로 (in)", "Width (in)"), "number", 6.4, 'step="0.2" min="3"')}${inp("height", L2("세로 (in)", "Height (in)"), "number", 5, 'step="0.2" min="2.5"')}</div></div>`;
+    fig.querySelector(".svgbox").after(ed);
+    let tm = null;
+    const redraw = async () => {
+      const style = { colors: Object.fromEntries([...ed.querySelectorAll("[data-nc]")].map((e) => [e.dataset.nc, e.value])) };
+      ed.querySelectorAll("[data-ns]").forEach((e) => { style[e.dataset.ns] = e.type === "checkbox" ? e.checked : e.value; });
+      try {
+        const r = await PY.run("niche_plot", { style, lang: LANG.cur });
+        fig.querySelector(".svgbox").innerHTML = r.svg;
+        if (stats.last && stats.last.figures && stats.last.figures.niche) stats.last.figures.niche.svg = r.svg;
+      } catch (e) { toast(e.message); }
+    };
+    ed.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(redraw, 400); });
+  }
   async function runStats() {
     const rows = stats.ed.records(); const box = $("#stats-out");
     if (!rows.length || !stats.prof) { toast(t("err_need_data")); return; }
@@ -503,7 +534,7 @@
     const t0 = performance.now();
     try {
       const res = await PY.run("stats", { records: rows, opts });
-      stats.last = res; stats.lastState = S; renderResults(box, res, "stats", statsMeta);
+      stats.last = res; stats.lastState = S; renderResults(box, res, "stats", statsMeta); nicheEditor(box, res);
       toast(t("done_in", { s: ((performance.now() - t0) / 1000).toFixed(1) }));
     } catch (e) { showError(box, e); } finally { btn.disabled = false; btn.textContent = t("run"); }
   }
