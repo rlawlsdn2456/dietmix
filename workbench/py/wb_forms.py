@@ -130,6 +130,12 @@ UNIQUE = {"S00": ["source_id"], "T01": ["site_code"], "T02": ["specimen_id"], "T
 FKEYS = [("T02", "site_code", "T01", "site_code", "error"), ("T03", "specimen_id", "T02", "specimen_id", "error"), ("T04", "specimen_id", "T02", "specimen_id", "error"),
          ("T07", "specimen_id", "T02", "specimen_id", "error"), ("T12", "specimen_id", "T02", "specimen_id", "error"), ("T11", "site_code", "T01", "site_code", "error"),
          ("T06", "source_id", "S00", "source_id", "warning"), ("T08", "source_id", "S00", "source_id", "warning"), ("T10", "source_id", "S00", "source_id", "error")]
+# The form workbook v1.0 carries one grey example row per sheet ("delete before entering data"). Rows equal to it in
+# every input field (fingerprint below) or marked "예시 행" are left out and reported, so a forgotten example never
+# becomes data; row 2 is not dropped blindly, because after deleting the example the real data start there.
+TEMPLATE_EXAMPLES = {"S00": "f78d9cabc3230df1", "T01": "440a7350c740f410", "T02": "3a4df37a08b346c9", "T03": "14f08ccff48f2fad", "T04": "d829aa946833fd26",
+                     "T05": "6713560c5e771a33", "T06": "a4191da5d0853a32", "T07": "c500710f90186a7e", "T08": "df843463e14312df", "T09": "3afa469fe18ca7d3",
+                     "T10": "1eb5da7cd768aa6f", "T11": "12d7927454bdcc11", "T12": "86c0d286fa5cb9d8", "T13": "3a27b8ebb6c83b63"}
 NA_TOKENS = {"na", "n/a", "nan", "-", "--", "null", "#n/a"}      # "none" is a real value (T07 conv_eq for Sr)
 VSMOW = lambda vpdb: 1.03092 * vpdb + 30.92        # Brand et al. 2014 (IUPAC)
 
@@ -150,6 +156,21 @@ def identify(name: str, header: List[str]) -> Optional[str]:
     return best if score >= 0.6 else None
 
 
+def _norm(v) -> str:
+    if blank(v):
+        return ""
+    x = num(v)
+    return f"{x:.10g}" if x == x else str(v).strip()
+
+
+def is_example(code: str, row: dict) -> bool:
+    import hashlib
+    if any("예시 행" in str(v) for v in row.values() if not blank(v)):
+        return True
+    key = "|".join(_norm(row.get(f[0], "")) for f in SPEC[code][2] if f[1] != "calc")
+    return hashlib.sha1(key.encode()).hexdigest()[:16] == TEMPLATE_EXAMPLES.get(code)
+
+
 def _frame(code: str, rows: List[list]) -> pd.DataFrame:
     """Rows of one sheet -> DataFrame; the header is the first row (of the first 6) that holds the form's key field."""
     key = SPEC[code][1]
@@ -158,9 +179,17 @@ def _frame(code: str, rows: List[list]) -> pd.DataFrame:
     body = [list(r) + [""] * (len(head) - len(r)) for r in rows[h + 1:]]
     df = pd.DataFrame([r[:len(head)] for r in body], columns=head, dtype=object)
     df = df.loc[:, [c for c in df.columns if c]]
-    keep = df.apply(lambda r: any(str(v).strip() not in ("", "None", "nan") for v in r.values), axis=1) if len(df) else pd.Series([], dtype=bool)
-    df = df[keep]
     df.index = [h + 2 + i for i in range(len(df))]          # spreadsheet row numbers (1 = header … when the header is row 1)
+    calc = {f[0] for f in SPEC[code][2] if f[1] == "calc"}
+    inputs = [c for c in df.columns if c not in calc]       # template rows hold formulas in computed columns only: still empty
+    keep = df[inputs].apply(lambda r: any(not blank(v) and str(v).strip() not in ("None", "nan") for v in r.values), axis=1) if len(df) and inputs else pd.Series(False, index=df.index)
+    df = df[keep]
+    if code == "T13":                                       # the template's check row "가중치 합 …" under the weights
+        df = df[~col(df, "layer_id").astype(str).str.contains("합") | ~col(df, "recipe").map(blank)]
+    ex = df.apply(lambda r: is_example(code, r.to_dict()), axis=1) if len(df) else pd.Series([], dtype=bool)
+    dropped = [int(i) for i in df.index[ex.values]] if len(df) else []
+    df = df[~ex] if len(df) else df
+    df.attrs["examples"] = dropped
     return df
 
 
@@ -176,7 +205,47 @@ def load(tables: Dict[str, List[list]]) -> Dict[str, pd.DataFrame]:
         if code is None or re.search(r"필드|사전|코드|QC|dictionary|codes", str(name), re.I) and not re.search(r"(S00|T\d\d)", str(name)):
             continue
         df = _frame(code, rows)
-        out[code] = pd.concat([out[code], df]) if code in out else df
+        if code in out:
+            ex = out[code].attrs.get("examples", []) + df.attrs.get("examples", [])
+            out[code] = pd.concat([out[code], df])
+            out[code].attrs["examples"] = ex
+        else:
+            out[code] = df
+    return out
+
+
+def dictionary_drift(tables: Dict[str, List[list]]) -> List[list]:
+    """When the workbook carries its field dictionary sheet (양식, 필드, 형식, 필수 …), compare it with SPEC, so a newer
+    form version that renamed, added or re-typed a field is reported instead of silently misread."""
+    kind = {"문자": "str", "정수": "int", "실수": "float", "날짜": "date", "계산": "calc"}
+    out = []
+    for name, rows in tables.items():
+        if not rows or [str(c).strip() for c in rows[0][:3]] != ["양식", "시트", "필드"]:
+            continue
+        head = [str(c).strip() for c in rows[0]]
+        recs = [dict(zip(head, r)) for r in rows[1:] if r and not blank(r[0])]
+        for code in dict.fromkeys(str(r["양식"]).strip() for r in recs):
+            if code not in SPEC:
+                out.append([code, "", "", "", "", "", "warning", f"필드사전에 모르는 양식 {code}가 있습니다."])
+                continue
+            spec = {f[0]: f for f in SPEC[code][2]}
+            have = [str(r["필드"]).strip() for r in recs if str(r["양식"]).strip() == code]
+            for f in have:
+                if f not in spec:
+                    out.append([code, SPEC[code][0], "", "", f, "", "warning", "필드사전에는 있지만 이 프로그램의 규격에 없는 열입니다(양식 판이 바뀌었는지 확인)."])
+            for f in spec:
+                if f not in have:
+                    out.append([code, SPEC[code][0], "", "", f, "", "warning", "이 프로그램의 규격에는 있지만 필드사전에 없는 열입니다."])
+            for r in recs:
+                f = spec.get(str(r["필드"]).strip()) if str(r["양식"]).strip() == code else None
+                if not f:
+                    continue
+                k = str(r.get("형식", "")).strip()
+                k2 = "list" if k.startswith("목록") else kind.get(k, k)
+                if k2 != f[1] and not (f[1] == "list" and k2 == "str"):
+                    out.append([code, SPEC[code][0], "", "", f[0], k, "warning", f"형식이 다릅니다(필드사전 {k}, 규격 {f[1]})."])
+                if str(r.get("필수", "")).strip() not in ("", f[2]):
+                    out.append([code, SPEC[code][0], "", "", f[0], r.get("필수"), "warning", f"필수 여부가 다릅니다(필드사전 {r.get('필수')}, 규격 {f[2]})."])
     return out
 
 
@@ -283,8 +352,8 @@ def computed(code: str, df: pd.DataFrame) -> Dict[str, pd.Series]:
 
 
 # ----------------------------------------------------------------------------- checking
-def validate(forms: Dict[str, pd.DataFrame], lang: str = "ko") -> pd.DataFrame:
-    probs = []
+def validate(forms: Dict[str, pd.DataFrame], lang: str = "ko", tables: Optional[Dict[str, List[list]]] = None) -> pd.DataFrame:
+    probs = list(dictionary_drift(tables)) if tables else []
 
     def add(code, row, field, value, level, msg_ko, msg_en=None):
         rid = ""
@@ -340,6 +409,8 @@ def validate(forms: Dict[str, pd.DataFrame], lang: str = "ko") -> pd.DataFrame:
         for f in df.columns:
             if f not in names:
                 add(code, "", f, "", "warning", "규격에 없는 열입니다(열 이름은 바꾸지 않습니다).", "column not in the form (column names are fixed)")
+        if df.attrs.get("examples"):
+            add(code, ", ".join(map(str, df.attrs["examples"])), "", "", "info", "견본의 예시 행(가상 값)이라 빼고 읽었습니다. 양식에서도 지우세요.", "the template's example row (made-up values) was left out; delete it in the file")
         miss_rec = [f for f, kind, req, _ in fields if req == P and f in df.columns and df[f].map(blank).any()]
         if miss_rec:
             add(code, "", ", ".join(miss_rec), "", "info", "권장 값이 빈 행이 있습니다.", "some recommended cells are empty")
@@ -666,7 +737,7 @@ def run(payload: dict, lang: str = "ko") -> dict:
     if not forms:
         raise ValueError(tr(lang, "양식(S00, T01–T13)을 찾지 못했습니다. 파일·시트 이름이 S00, T01 … 로 시작하거나 머리글이 양식의 영문 열 이름이어야 합니다.",
                             "No forms (S00, T01–T13) found: file or sheet names should start with S00, T01 …, or headers should be the form's English field names."))
-    probs = validate(forms, lang)
+    probs = validate(forms, lang, payload.get("tables"))
     lvl = probs.iloc[:, 6] if len(probs) else pd.Series(dtype=str)
     counts = pd.DataFrame([[c, SPEC[c][0], len(forms[c]), int(((probs.iloc[:, 0] == c) & (lvl == "error")).sum()) if len(probs) else 0,
                             int(((probs.iloc[:, 0] == c) & (lvl == "warning")).sum()) if len(probs) else 0] for c in sorted(forms)],

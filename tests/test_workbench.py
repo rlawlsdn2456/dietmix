@@ -583,6 +583,26 @@ class FormTests(unittest.TestCase):
         t = {"my_sites.csv": next(v for k, v in self.tables.items() if k.startswith("T01"))}   # no form code in the name
         self.assertEqual(list(self.F.load(t)), ["T01"])
 
+    def test_template_rows_and_field_dictionary(self):
+        """The form workbook's example row, formula-only rows and the T13 sum row are not data; its field dictionary is compared."""
+        import copy
+        t = copy.deepcopy(self.tables)
+        t9 = next(n for n in t if n.startswith("T09"))
+        h = t[t9][0]
+        example = list(t[t9][1]); example[h.index("occ_id")] = "GBIF-EXAMPLE"; example[h.index("drop_reason")] = "예시 행: 가상 값"
+        t[t9].insert(1, example)                                                     # marked example row
+        t[t9].append([""] * (len(h) - 1) + ["확인"])                                 # a template row: only the formula column has a value
+        t13 = next(n for n in t if n.startswith("T13"))
+        t[t13].append(["가중치 합(각 안이 1이어야 함)", "", "", "", "", 1, 1, 1, ""])  # the check row under the weights
+        t["forms:필드사전"] = [["양식", "시트", "필드", "형식", "단위", "필수", "규칙", "설명"], ["T05", "기준시료", "Sr87_86", "실수", "", "권장", "", ""]]
+        f = self.F.load(t)
+        self.assertEqual(len(f["T09"]), 40)
+        self.assertEqual(len(f["T13"]), 3)
+        p = self.F.validate(f, "en", t)
+        self.assertFalse((p["level"] == "error").any(), p[p["level"] == "error"].to_string())
+        self.assertTrue(((p["form"] == "T09") & (p["level"] == "info") & p["message"].str.contains("example")).any())
+        self.assertTrue(((p["form"] == "T05") & (p["field"] == "Sr87_86")).any())          # dictionary drift is reported
+
     def test_conversion(self):
         f = self.forms()
         cs, notes = self.F.to_chronoscape(f, True)
