@@ -5,6 +5,7 @@ workbench/data/khs_heritage.json and the GIS tab reads it from the same site.
 Usage: python scripts/fetch_khs.py [out.json]
 """
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -52,6 +53,7 @@ def main(out="workbench/data/khs_heritage.json"):
             print(out, "unchanged"); return
     except (OSError, ValueError, KeyError):
         pass
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     with open(out, "w", encoding="utf8") as f:
         json.dump({"source": "국가유산청 국가유산 검색 OpenAPI (khs.go.kr)", "api": API, "updated": date.today().isoformat(),
                    "total_api": total, "cols": COLS, "rows": rows}, f, ensure_ascii=False, separators=(",", ":"))
