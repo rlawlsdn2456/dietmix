@@ -1,5 +1,12 @@
 # Changelog
 
+## Workbench 0.9.0 (2026-12-20)
+
+- **Isotope–spatial recipes R1–R9** (`workbench/py/wb_recipes.py`, `js/recipes.js`, GIS tab ⑥): LISA and Gi* with FDR on covariate residuals; covariate isoscapes (IDW, OK, regression kriging, random forest) with mean and SD rasters and spatial-block cross-validated RMSE; geographic assignment (posterior surfaces, top-area share, QA curve); palaeoclimate delta method; sea-level scenarios; sequential-tooth cosine fits in the T12 columns; integration of assignment, habitat and travel time; a raster calculator.
+- **MaxEnt/SDM**: automatic feature classes by number of presences, cross-validated OR10, continuous Boyce index, MESS maps for projections, features × β tuning table.
+- **Code tab (Python, R)**: CodeMirror editors for Python in the workbench engine (tables, forms and rasters in scope) and for R through webR 0.6.1; cookbook templates; GeoTIFFs written by R to `/out` return to the map.
+- New references: Anselin 1995, Benjamini & Hochberg 1995, Hengl et al. 2007, 2018, Valavi et al. 2019, Wunder 2010, Ma et al. 2020, Ramirez-Villegas & Jarvis 2010, Balasse et al. 2012, Passey & Cerling 2002, Hirzel et al. 2006, Muscarella et al. 2014, Kass et al. 2021.
+
 ## Workbench 0.8.0 (2026-12-20)
 
 - **Data forms S00 and T01–T13** (`workbench/py/wb_forms.py`, GIS tab → "Import data forms"). Upload the form CSVs, the form workbook or a ZIP. Each form is checked against its field specification (required columns, types and ranges, code lists, unique and foreign keys, computed columns recomputed and compared, blank-only missing values) and the QC rules (C:N, yield, C:S/N:S, Sr 2SE, coordinate uncertainty, mixed isoscape materials, d-excess, presences per 1 km cell, T13 weight sums). The check table lists every problem with its spreadsheet row. Specimens (T02 at T01 sites, T07 values with include = Y) go to the GIS table, baselines (T05, isoscape rows) to the Isoscape tab, presences (T09 keep = Y) to the SDM workbench with feature classes chosen by the number of presences; a ChronoScape project workbook can be downloaded. The form workbook v1.0 can be uploaded as it is: its guide, field dictionary, QC and code sheets are skipped, the grey example rows (identified by their values or the words "예시 행", not by position), formula-only rows and the T13 sum row are not read as data, and the field dictionary is compared with the built-in specification (drift is reported). `scripts/make_forms_example.py` writes a synthetic set (`workbench/examples/forms_SYNTHETIC.zip`).

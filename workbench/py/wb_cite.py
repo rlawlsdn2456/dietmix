@@ -13,7 +13,7 @@ The workbench contains no code of either program: both model structures are re-i
 
 from __future__ import annotations
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 URL = "https://rlawlsdn2456.github.io/dietmix/workbench/"
 
 REFS = {
@@ -101,6 +101,20 @@ REFS = {
     "roberts": "Roberts DR, Bahn V, Ciuti S, et al. (2017) Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. Ecography 40:913–929.",
     "elith2010": "Elith J, Kearney M, Phillips S (2010) The art of modelling range-shifting species. Methods in Ecology and Evolution 1:330–342. (novel conditions, MESS)",
     "breiman": "Breiman L (2001) Random forests. Machine Learning 45:5–32.",
+    "anselin1995": "Anselin L (1995) Local indicators of spatial association—LISA. Geographical Analysis 27:93–115.",
+    "bh1995": "Benjamini Y, Hochberg Y (1995) Controlling the false discovery rate: a practical and powerful approach to multiple testing. Journal of the Royal Statistical Society B 57:289–300.",
+    "hengl2007": "Hengl T, Heuvelink GBM, Rossiter DG (2007) About regression-kriging: from equations to case studies. Computers & Geosciences 33:1301–1315.",
+    "hengl2018": "Hengl T, Nussbaum M, Wright MN, Heuvelink GBM, Gräler B (2018) Random forest as a generic framework for predictive modeling of spatial and spatio-temporal variables. PeerJ 6:e5518.",
+    "valavi2019": "Valavi R, Elith J, Lahoz-Monfort JJ, Guillera-Arroita G (2019) blockCV: an R package for generating spatially or environmentally separated folds for k-fold cross-validation of species distribution models. Methods in Ecology and Evolution 10:225–232.",
+    "wunder2010": "Wunder MB (2010) Using isoscapes to model probability surfaces for determining geographic origins. In: West JB, Bowen GJ, Dawson TE, Tu KP (eds) Isoscapes. Springer, Dordrecht, pp 251–270.",
+    "ma2020": "Ma C, Vander Zanden HB, Wunder MB, Bowen GJ (2020) assignR: an R package for isotope-based geographic assignment. Methods in Ecology and Evolution 11:996–1001.",
+    "ramirez2010": "Ramirez-Villegas J, Jarvis A (2010) Downscaling global circulation model outputs: the delta method. Decision and Policy Analysis Working Paper 1. CIAT, Cali.",
+    "balasse2012": "Balasse M, Obein G, Ughetto-Monfrin J, Mainland I (2012) Investigating seasonality and season of birth in past herds: a reference set of sheep enamel stable oxygen isotope ratios. Archaeometry 54:349–368.",
+    "passey2002": "Passey BH, Cerling TE (2002) Tooth enamel mineralization in ungulates: implications for recovering a primary isotopic time-series. Geochimica et Cosmochimica Acta 66:3225–3234.",
+    "hirzel2006": "Hirzel AH, Le Lay G, Helfer V, Randin C, Guisan A (2006) Evaluating the ability of habitat suitability models to predict species presences. Ecological Modelling 199:142–152.",
+    "muscarella2014": "Muscarella R, Galante PJ, Soley-Guardia M, et al. (2014) ENMeval: an R package for conducting spatially independent evaluations and estimating optimal model complexity for Maxent ecological niche models. Methods in Ecology and Evolution 5:1198–1205.",
+    "kass2021": "Kass JM, Muscarella R, Galante PJ, et al. (2021) ENMeval 2.0: redesigned for customizable and reproducible modeling of species' niches and distributions. Methods in Ecology and Evolution 12:1602–1608.",
+    "webr": "webR: R compiled to WebAssembly for the browser. https://docs.r-wasm.org/webr/",
     "mccullagh": "McCullagh P, Nelder JA (1989) Generalized Linear Models, 2nd ed. Chapman & Hall.",
     "dormann": "Dormann CF, Elith J, Bacher S, et al. (2013) Collinearity: a review of methods to deal with it and a simulation study evaluating their performance. Ecography 36:27–46.",
     "paleoclim": "Brown JL, Hill DJ, Dolan AM, Carnaval AC, Haywood AM (2018) PaleoClim, high spatial resolution paleoclimate surfaces for global land areas. Scientific Data 5:180254.",
@@ -255,7 +269,9 @@ def for_gis(op, payload, out, lang):
             keys += ["liu"]
         if payload.get("project_groups"):
             keys += ["elith2010"]
-        keys += ["dormann"]
+        keys += ["dormann", "hirzel2006"]
+        if payload.get("tune"):
+            keys += ["muscarella2014", "kass2021"]
         import wb_gis as G
         src = " ".join(str(G.RASTERS[k].get("source", "")) + " " + str(G.RASTERS[k].get("name", "")) for k in payload.get("keys", []) if k in G.RASTERS).lower()
         if "d8" in src or "twi" in src:
@@ -275,6 +291,11 @@ def for_gis(op, payload, out, lang):
     return None
 
 
+RECIPE = {"lisa": ["moran", "anselin1995", "getisord", "ordgetis", "bh1995"], "isoscape_cov": ["matheron", "cressie", "shepard", "hengl2007", "hengl2018", "breiman", "roberts", "valavi2019", "bowen"],
+          "assign": ["wunder2010", "ma2020", "bowen"], "delta": ["ramirez2010", "paleoclim", "worldclim"], "sealevel": ["terraintiles", "srtm"],
+          "cosfit": ["balasse2012", "passey2002"], "combine": ["tobler", "wunder2010"], "calc": []}
+
+
 def attach(name, args, out):
     """Add `citations` to a result dictionary (called by wb_api for every analysis)."""
     if not isinstance(out, dict) or not (out.get("tables") or out.get("figures")):
@@ -287,6 +308,8 @@ def attach(name, args, out):
         c = for_isoscape(args.get("opts") or {}, out, lang)
     elif name == "gis":
         c = for_gis(args.get("op", ""), args, out, lang)
+    elif name == "recipe":
+        c = build(RECIPE.get(args.get("op", ""), []), [], lang) if args.get("op") in RECIPE else None
     if c:
         out["citations"] = c
     return out
@@ -297,11 +320,11 @@ def catalogue(lang="ko"):
     groups = [
         (("프로그램과 계산 라이브러리", "Software and libraries"), ["workbench", "pyodide", "numpy", "scipy", "pandas", "matplotlib", "sklearn", "proj", "leaflet"]),
         (("MixSIAR (식단 탭) — 반드시 인용", "MixSIAR (diet tab) — must be cited"), [k for k, _, _ in MIXSIAR]),
-        (("MaxEnt·분포 모형 — 반드시 인용", "MaxEnt and distribution models — must be cited"), ["maxent2006", "maxent2008", "maxent2017", "maxent_tutorial", "maxent_software", "fithian", "renner", "elith2011", "merow", "fielding", "liu", "roberts", "elith2010", "dormann", "mccullagh", "breiman"]),
+        (("MaxEnt·분포 모형 — 반드시 인용", "MaxEnt and distribution models — must be cited"), ["maxent2006", "maxent2008", "maxent2017", "maxent_tutorial", "maxent_software", "fithian", "renner", "elith2011", "merow", "fielding", "liu", "roberts", "elith2010", "dormann", "mccullagh", "breiman", "hirzel2006", "muscarella2014", "kass2021", "valavi2019"]),
         (("방사성탄소 보정·SPD", "Radiocarbon calibration and SPD"), ["intcal20", "marine20", "bronkramsey", "shennan", "timpson", "crema2016", "crema2021"]),
         (("통계·동위원소", "Statistics and isotopes"), ["shapiro", "levene", "welch", "kruskal", "mannwhitney", "gameshowell", "dunn", "holm", "cohen", "cramer", "pca", "siber", "layman", "tukey", "deniro", "ambrose", "vanklinken", "leethorp", "craig", "dansgaard", "oleary"]),
-        (("아이소스케이프", "Isoscapes"), ["bowen", "west", "matheron", "cressie", "shepard", "moran", "bataille", "brand2014", "chenery", "daux"]),
-        (("지형·공간통계", "Terrain and spatial statistics"), ["horn", "weiss", "riley", "tobler", "dijkstra", "wheatley", "conolly", "clarkevans", "ripley", "besag", "lefever", "silverman", "scott", "getisord", "ordgetis", "ks", "rayleigh", "barnes", "ocallaghan", "beven"]),
+        (("아이소스케이프", "Isoscapes"), ["bowen", "west", "matheron", "cressie", "shepard", "moran", "bataille", "brand2014", "chenery", "daux", "hengl2007", "hengl2018", "wunder2010", "ma2020", "balasse2012", "passey2002", "ramirez2010"]),
+        (("지형·공간통계", "Terrain and spatial statistics"), ["horn", "weiss", "riley", "tobler", "dijkstra", "wheatley", "conolly", "clarkevans", "ripley", "besag", "lefever", "silverman", "scott", "getisord", "ordgetis", "anselin1995", "bh1995", "ks", "rayleigh", "barnes", "ocallaghan", "beven"]),
         (("자료원", "Data sources"), ["terraintiles", "srtm", "osm", "naturalearth", "paleoclim", "worldclim", "chelsa", "chelsatrace"]),
     ]
     why = {k: _t(lang, (ko, en)) for k, ko, en in MIXSIAR}

@@ -63,6 +63,12 @@ Credit map tiles (© OpenStreetMap contributors, OpenTopoMap, Esri), the DEM (Te
 - A projection to another period is unreliable where conditions are outside the training range; the share of such cells is reported.
 - Differences from the Maxent program: fitting by weighted logistic regression, maxnet-style regularisation, no threshold features or automatic feature selection, permutation importance instead of percent contribution and jackknife, no clamping.
 
+## 3a. Isotope–spatial recipes (R1–R9) and the Code tab
+
+The GIS tab's "⑥ Isotope–spatial recipes": R1 Moran's I, LISA (Anselin 1995) and Gi* with Benjamini–Hochberg FDR on covariate residuals; R2 IDW, ordinary kriging, regression kriging (Hengl et al. 2007) and random forest (Hengl et al. 2018) with mean and SD rasters and block cross-validated RMSE (Roberts et al. 2017; Valavi et al. 2019); R4 posterior surfaces (Wunder 2010; assignR structure, Ma et al. 2020), top-area share and a QA curve — areas where values fit, not origins; R5 delta method; R7 sea-level scenarios; R8 cosine fits in the T12 columns (Balasse et al. 2012); R9 integration; a raster calculator. MaxEnt/SDM gained automatic feature classes, OR10, the continuous Boyce index (Hirzel et al. 2006), MESS maps (Elith et al. 2010) and a features × β tuning table (as in ENMeval). These re-implement the methods, not the R packages' code.
+
+The Code tab runs Python in the workbench engine (`T`, `RASTERS`, `show`, `grid`, `add_raster`, `pts`, `recipe`) and R through webR 0.6.1 (`/data/*.csv`, `/data/forms/`, `/data/rasters/*.tif`; GeoTIFFs written to `/out` return to the map). Some packages are not built for webR; then run the downloaded script in desktop R. Nothing leaves the browser.
+
 ## 4. Programs and plug-ins
 
 - The analysis code in `workbench/py` runs in ordinary Python.

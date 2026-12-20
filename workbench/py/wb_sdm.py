@@ -173,6 +173,46 @@ def auc(pp, pb):
     return float(roc_auc_score(np.r_[np.ones(len(pp)), np.zeros(len(pb))], np.r_[pp, pb]))
 
 
+def auto_features(n):
+    """Feature classes by number of presences (MaxEnt defaults; Phillips & Dudík 2008)."""
+    return "l" if n < 10 else "lq" if n < 15 else "lqh" if n < 80 else "lqph"
+
+
+def boyce(pp, pall, n_win=101, width=0.1):
+    """Continuous Boyce index (Hirzel et al. 2006): Spearman rho of predicted/expected ratio over moving windows."""
+    pp, pall = pp[np.isfinite(pp)], pall[np.isfinite(pall)]
+    if len(pp) < 3 or len(pall) < 10:
+        return float("nan")
+    lo, hi = float(np.min(pall)), float(np.max(pall))
+    w = (hi - lo) * width
+    mids, pe = [], []
+    for a in np.linspace(lo, hi - w, n_win):
+        fp, fe = np.mean((pp >= a) & (pp <= a + w)), np.mean((pall >= a) & (pall <= a + w))
+        if fe > 0:
+            mids.append(a + w / 2)
+            pe.append(fp / fe)
+    if len(pe) < 3 or np.ptp(pe) == 0:
+        return float("nan")
+    from scipy.stats import spearmanr
+    return float(spearmanr(mids, pe)[0])
+
+
+def mess(Xref, X):
+    """Multivariate environmental similarity surface (Elith et al. 2010): min over variables; < 0 = outside the training range."""
+    out = np.full(len(X), np.inf)
+    for j in range(Xref.shape[1]):
+        ref = np.sort(Xref[:, j][np.isfinite(Xref[:, j])])
+        if not len(ref):
+            continue
+        mn, mx = ref[0], ref[-1]
+        rng_ = (mx - mn) or 1.0
+        p = X[:, j]
+        f = 100.0 * np.searchsorted(ref, p, side="left") / len(ref)
+        s = np.where(f == 0, (p - mn) / rng_ * 100, np.where(f <= 50, 2 * f, np.where(f < 100, 2 * (100 - f), (mx - p) / rng_ * 100)))
+        out = np.minimum(out, np.where(np.isfinite(p), s, np.inf))
+    return np.where(np.isfinite(out), out, np.nan)
+
+
 # ----------------------------------------------------------------------------- data
 def stack(keys, ref_key=None):
     """Covariate matrix on the grid of the first raster; other rasters are sampled at its cell centres."""
@@ -295,6 +335,9 @@ def run(payload: dict, lang: str) -> dict:
         raise ValueError(tr(lang, f"환경 자료가 있는 출현 지점이 {len(pidx)}개뿐입니다. 5개 이상 필요합니다.", f"Only {len(pidx)} presences have environmental data; at least 5 are needed."))
     Xp = Xg[uniq]
     plat, plon = lat[pidx], lon[pidx]
+    payload = dict(payload)
+    if payload.get("features") == "auto":
+        payload["features"] = auto_features(len(Xp))
     vcells = np.flatnonzero(valid)
     bg_note = tr(lang, "격자 전체", "whole grid")
     if payload.get("bg_mode") == "buffer":
@@ -326,15 +369,28 @@ def run(payload: dict, lang: str) -> dict:
         fp, fb = block(plat, plon), block(blat, blon)
     else:
         fp, fb = rng.integers(0, k, len(Xp)), rng.integers(0, k, len(Xb))
-    tests, trains = [], []
-    oof = np.full(len(Xp), np.nan)
-    for f in range(k):
-        if (fp == f).sum() < 1 or (fp != f).sum() < 3:
-            continue
-        m = make(model_key, payload, cat).fit(Xp[fp != f], Xb[fb != f])
-        oof[fp == f] = m.predict(Xp[fp == f])
-        tests.append(auc(oof[fp == f], m.predict(Xb[fb == f])))
-        trains.append(auc(m.predict(Xp[fp != f]), m.predict(Xb[fb != f])))
+    def cv(opts):
+        tests, trains, om10 = [], [], []
+        oof = np.full(len(Xp), np.nan)
+        for f in range(k):
+            if (fp == f).sum() < 1 or (fp != f).sum() < 3:
+                continue
+            m = make(model_key, opts, cat).fit(Xp[fp != f], Xb[fb != f])
+            oof[fp == f] = m.predict(Xp[fp == f])
+            ptr = m.predict(Xp[fp != f])
+            tests.append(auc(oof[fp == f], m.predict(Xb[fb == f])))
+            trains.append(auc(ptr, m.predict(Xb[fb != f])))
+            om10.append(float(np.mean(oof[fp == f] < np.nanpercentile(ptr, 10))))   # 10% training-presence omission on the test fold
+        return tests, trains, om10, oof
+    tests, trains, om10, oof = cv(payload)
+    tune_rows = []
+    if payload.get("tune") and model_key == "maxent":
+        n = len(Xp)
+        fsets = [f for f in ("l", "lq", "lqh", "lqph") if not (n < 15 and "h" in f) and not (n < 80 and "p" in f)]
+        for fs in fsets:
+            for b in (0.5, 1, 2, 3, 4):
+                t_, tr_, o_, _ = cv(dict(payload, features=fs, beta=b))
+                tune_rows.append([fs, b, float(np.nanmean(t_)) if t_ else None, (float(np.nanmean(tr_)) - float(np.nanmean(t_))) if t_ else None, float(np.mean(o_)) if o_ else None])
     model = make(model_key, payload, cat).fit(Xp, Xb)
     pp, pb = model.predict(Xp), model.predict(Xb)
     auc_full = auc(pp, pb)
@@ -431,7 +487,15 @@ def run(payload: dict, lang: str) -> dict:
         above2 = float(np.nansum(np.where(p2 >= thr10, a2, 0)))
         # novel conditions: outside the training range of any variable (simple MESS-like check)
         lo_b, hi_b = np.nanmin(Xb, axis=0), np.nanmax(Xb, axis=0)
-        novel = float(np.mean(np.any((X2[v2] < lo_b) | (X2[v2] > hi_b), axis=1))) * 100 if v2.any() else None
+        numj_ = [j for j in range(Xb.shape[1]) if j not in cat]
+        novel = None
+        if v2.any() and numj_:
+            ms = np.full(X2.shape[0], np.nan)
+            ms[v2] = mess(Xb[:, numj_], X2[v2][:, numj_])
+            novel = float(np.nanmean(ms[v2] < 0)) * 100
+            G.add_raster(key2 + "_mess", ms.reshape(r2["z"].shape), r2["south"], r2["west"], r2["north"], r2["east"],
+                         tr(lang, f"MESS ({g}; < 0 = 학습 범위 밖)", f"MESS ({g}; < 0 = outside training range)"), "", "mess", g, "RdBu", -50, 50)
+            layers.append(G.layer_out(key2 + "_mess"))
         proj_rows.append([g, tr(lang, "투영함", "projected"), above2, novel])
     figures = {
         "map": fig_out("gis_sdm_map", tr(lang, f"{model_name} 적합도 지도{(' — ' + label) if label else ''}", f"{model_name} suitability map{(' — ' + label) if label else ''}"),
@@ -450,6 +514,8 @@ def run(payload: dict, lang: str) -> dict:
             [tr(lang, "학습-검증 AUC 차이 (과적합 지표)", "training − test AUC (overfitting)"), (float(np.nanmean(trains)) - cv_mean) if tests else None],
             [tr(lang, f"기준값: {thr_name}", f"threshold: {thr_name}"), thr10],
             [tr(lang, "기준값에서 출현 지점 적중률 (교차검증)", "presences above threshold (cross-validated)"), float(np.nanmean(p_eval >= thr10))],
+            [tr(lang, "교차검증 10% 누락률 (OR10, 기대값 0.10)", "cross-validated 10% omission rate (OR10, expected 0.10)"), float(np.mean(om10)) if om10 else None],
+            [tr(lang, "연속 Boyce 지수 (CBI, 교차검증 예측)", "continuous Boyce index (CBI, cross-validated)"), boyce(p_eval, pred[np.isfinite(pred)])],
             [tr(lang, "배경 영역", "background area"), bg_note],
             [tr(lang, "기준값 이상 면적 (km²)", "area above threshold (km²)"), area_above], [tr(lang, "전체 면적 (km²)", "total area (km²)"), area_all],
             [tr(lang, "사용한 특성 수", "features used"), model.n_features()]], columns=[tr(lang, "항목", "item"), tr(lang, "값", "value")]),
@@ -461,7 +527,12 @@ def run(payload: dict, lang: str) -> dict:
     if proj_rows:
         tables["sdm_proj"] = table(tr(lang, "다른 시기·자료로 투영", "Projection to other periods or layers"),
                                    pd.DataFrame(proj_rows, columns=[tr(lang, "레이어 묶음", "layer group"), tr(lang, "상태", "status"), tr(lang, "기준값 이상 면적 (km²)", "area above threshold (km²)"), tr(lang, "학습 범위 밖 조건 (%)", "novel conditions (%)")]),
-                                   tr(lang, "학습 범위 밖 조건(외삽)이 많은 곳의 투영은 신뢰도가 낮습니다.", "Projections where conditions lie outside the training range (extrapolation) are less reliable."))
+                                   tr(lang, "학습 범위 밖 조건은 MESS(Elith et al. 2010) < 0인 칸의 비율입니다. MESS 지도에서 음수인 곳의 투영은 외삽이므로 신뢰도가 낮습니다.", "Novel conditions are the share of cells with MESS (Elith et al. 2010) < 0; projections there are extrapolations and less reliable."))
+    if tune_rows:
+        tables["sdm_tune"] = table(tr(lang, "MaxEnt 조율: 특성 × 정칙화 β (같은 교차검증 분할)", "MaxEnt tuning: features × regularisation β (same folds)"),
+                                   pd.DataFrame(tune_rows, columns=[tr(lang, "특성", "features"), "β", tr(lang, "검증 AUC", "test AUC"), tr(lang, "AUC 차이 (학습−검증)", "AUC diff (train − test)"), "OR10"]).sort_values(["OR10", tr(lang, "검증 AUC", "test AUC")], ascending=[True, False]),
+                                   tr(lang, "ENMeval(Muscarella et al. 2014; Kass et al. 2021)처럼 OR10이 낮고(0.10에 가까움) 검증 AUC가 높으며 AUC 차이가 작은 조합을 고릅니다. AICc는 계산하지 않습니다.",
+                                      "As in ENMeval (Muscarella et al. 2014; Kass et al. 2021), prefer a low OR10 (near 0.10), high test AUC and a small AUC difference. AICc is not computed."))
     # covariate summary and multicollinearity (numeric variables, on the background)
     crow = []
     for j, nm in enumerate(names):

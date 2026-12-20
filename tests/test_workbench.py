@@ -522,6 +522,75 @@ class RasterExportTests(unittest.TestCase):
             self.assertAlmostEqual(sx, sy)
 
 
+class RecipeTests(unittest.TestCase):
+    """Cookbook recipes R1–R9 (wb_recipes) and the SDM additions, on a synthetic landscape with a known answer."""
+
+    @classmethod
+    def setUpClass(cls):
+        import wb_gis as G
+        cls.G = G
+        yy, xx = np.meshgrid(np.linspace(1, 0, 80), np.linspace(0, 1, 100), indexing="ij")
+        cls.box = (35.0, 128.2, 35.5, 128.9)
+        G.add_raster("t_dem", 20 + 600 * np.exp(-((xx - .3) ** 2 + (yy - .6) ** 2) / .03), *cls.box, "DEM", "m", "dem")
+        G.add_raster("t_geo", (xx > 0.55).astype(float), *cls.box, "geology", "", "categorical")
+        rng = np.random.default_rng(3)
+        cls.truth = staticmethod(lambda la, lo: 0.709 + 0.002 * ((lo - 128.2) / 0.7 > 0.55))
+        cls.pts = [{"lat": la, "lon": lo, "id": str(i), "vals": {"Sr": cls.truth(la, lo) + rng.normal(0, 2e-4)}}
+                   for i, (la, lo) in enumerate(zip(35 + .5 * rng.random(80), 128.2 + .7 * rng.random(80)))]
+
+    def test_fdr_matches_bh(self):
+        import wb_recipes as R
+        p = np.array([0.01, 0.04, 0.03, 0.2])
+        np.testing.assert_allclose(R.fdr(p), [0.04, 0.16 / 3, 0.16 / 3, 0.2])   # = R p.adjust(p, "BH")
+
+    def test_lisa_isoscape_assign(self):
+        import wb_recipes as R
+        r1 = R.run("lisa", {"points": self.pts, "field": "Sr", "perms": 99}, "en")
+        self.assertIn("lisa_global", r1["tables"])
+        r2 = R.run("isoscape_cov", {"points": self.pts, "field": "Sr", "method": "rk", "cov_keys": ["t_geo"], "grid": "t_dem", "block_km": 15}, "en")
+        rmse = {row[0]: row[2] for row in r2["tables"]["iso_cv"]["rows"]}
+        self.assertLess(rmse["regression kriging"], rmse["IDW"])          # the geology covariate carries the signal
+        mk = r2["layers"][0]["key"]
+        west = {"lat": 35.25, "lon": 128.3, "id": "w", "vals": {"Sr": self.truth(35.25, 128.3)}}
+        r4 = R.run("assign", {"pairs": [{"mean": mk, "field": "Sr", "sd_ind": 3e-4}], "points": [west], "top": 0.6}, "en")   # west zone ≈ 55 % of the area
+        self.assertEqual(r4["tables"]["assign"]["rows"][0][3], "yes")
+
+    def test_cosfit_recovers_parameters(self):
+        import wb_recipes as R
+        x = np.linspace(40, 2, 14)
+        rows = [{"id": "A", "x": v, "v": -6 + 1.5 * np.cos(2 * np.pi * (v - 10) / 30)} for v in x]
+        row = R.run("cosfit", {"rows": rows}, "en")["tables"]["t12"]["rows"][0]
+        self.assertAlmostEqual(row[4], 1.5, places=2)
+        self.assertAlmostEqual(row[5], 30, places=1)
+        self.assertEqual(row[10], "Y")
+
+    def test_calc_refuses_dunder(self):
+        import wb_recipes as R
+        with self.assertRaises(ValueError):
+            R.run("calc", {"keys": ["t_dem"], "expr": "().__class__"}, "en")
+        out = R.run("calc", {"keys": ["t_dem"], "expr": "r1 > 100"}, "en")
+        self.assertEqual(out["tables"]["calc"]["rows"][0][3], 1.0)
+
+    def test_code_runner(self):
+        import wb_recipes as R
+        res = R.run_code({"code": "print(T['t'].shape)\nshow(T['t'], 'x')\n1/0", "tables": {"t": {"cols": ["a"], "rows": [[1], [2]]}}}, "en")
+        self.assertIn("(2, 1)", res["stdout"])
+        self.assertIn("ZeroDivisionError", res["stdout"])
+        self.assertFalse(res["ok"])
+        self.assertEqual(len(res["tables"]), 1)
+
+    def test_sdm_helpers(self):
+        import wb_sdm as S
+        self.assertEqual([S.auto_features(n) for n in (5, 12, 50, 100)], ["l", "lq", "lqh", "lqph"])
+        ref = np.linspace(0, 10, 101)[:, None]
+        m = S.mess(ref, np.array([[5.0], [12.0]]))
+        self.assertGreater(m[0], 0)
+        self.assertLess(m[1], 0)                                          # outside the training range
+        rng = np.random.default_rng(0)
+        allp = rng.random(5000)
+        self.assertGreater(S.boyce(rng.beta(5, 1, 200), allp), 0.8)       # presences concentrated at high values
+
+
 class FormTests(unittest.TestCase):
     """Data forms S00/T01–T13: the synthetic set passes; broken copies are caught; conversion to the tabs and ChronoScape."""
 

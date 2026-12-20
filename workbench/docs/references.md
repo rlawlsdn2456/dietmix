@@ -1,6 +1,6 @@
 # 참고문헌 · References
 
-워크벤치 0.8.0이 쓰는 모형·프로그램·방법·자료의 문헌입니다. 이 파일은 `workbench/py/wb_cite.py`에서 자동으로 만듭니다(`python scripts/make_references.py`).
+워크벤치 0.9.0이 쓰는 모형·프로그램·방법·자료의 문헌입니다. 이 파일은 `workbench/py/wb_cite.py`에서 자동으로 만듭니다(`python scripts/make_references.py`).
 
 ## 인용 안내 · Citation notices
 
@@ -15,7 +15,7 @@
 
 ## 프로그램과 계산 라이브러리 · Software and libraries
 
-- Kim J (2026) Archaeo-Science Workbench (고고 자연과학 워크벤치), version 0.8.0. https://rlawlsdn2456.github.io/dietmix/workbench/ (source: https://github.com/rlawlsdn2456/dietmix). MIT License.
+- Kim J (2026) Archaeo-Science Workbench (고고 자연과학 워크벤치), version 0.9.0. https://rlawlsdn2456.github.io/dietmix/workbench/ (source: https://github.com/rlawlsdn2456/dietmix). MIT License.
 - The Pyodide development team (2021–) Pyodide: Python in the browser with WebAssembly. https://pyodide.org. doi:10.5281/zenodo.5156931.
 - Harris CR, Millman KJ, van der Walt SJ, et al. (2020) Array programming with NumPy. Nature 585:357–362.
 - Virtanen P, Gommers R, Oliphant TE, et al. (2020) SciPy 1.0: fundamental algorithms for scientific computing in Python. Nature Methods 17:261–272.
@@ -55,6 +55,10 @@
 - Dormann CF, Elith J, Bacher S, et al. (2013) Collinearity: a review of methods to deal with it and a simulation study evaluating their performance. Ecography 36:27–46.
 - McCullagh P, Nelder JA (1989) Generalized Linear Models, 2nd ed. Chapman & Hall.
 - Breiman L (2001) Random forests. Machine Learning 45:5–32.
+- Hirzel AH, Le Lay G, Helfer V, Randin C, Guisan A (2006) Evaluating the ability of habitat suitability models to predict species presences. Ecological Modelling 199:142–152.
+- Muscarella R, Galante PJ, Soley-Guardia M, et al. (2014) ENMeval: an R package for conducting spatially independent evaluations and estimating optimal model complexity for Maxent ecological niche models. Methods in Ecology and Evolution 5:1198–1205.
+- Kass JM, Muscarella R, Galante PJ, et al. (2021) ENMeval 2.0: redesigned for customizable and reproducible modeling of species' niches and distributions. Methods in Ecology and Evolution 12:1602–1608.
+- Valavi R, Elith J, Lahoz-Monfort JJ, Guillera-Arroita G (2019) blockCV: an R package for generating spatially or environmentally separated folds for k-fold cross-validation of species distribution models. Methods in Ecology and Evolution 10:225–232.
 
 ## 방사성탄소 보정·SPD · Radiocarbon calibration and SPD
 
@@ -102,6 +106,13 @@
 - Brand WA, Coplen TB, Vogl J, Rosner M, Prohaska T (2014) Assessment of international reference materials for isotope-ratio analysis (IUPAC Technical Report). Pure and Applied Chemistry 86:425–467. doi:10.1515/pac-2013-1023
 - Chenery CA, Pashley V, Lamb AL, Sloane HJ, Evans JA (2012) The oxygen isotope relationship between the phosphate and structural carbonate fractions of human bioapatite. Rapid Communications in Mass Spectrometry 26:309–319.
 - Daux V, Lécuyer C, Héran M-A, et al. (2008) Oxygen isotope fractionation between human phosphate and water revisited. Journal of Human Evolution 55:1138–1147.
+- Hengl T, Heuvelink GBM, Rossiter DG (2007) About regression-kriging: from equations to case studies. Computers & Geosciences 33:1301–1315.
+- Hengl T, Nussbaum M, Wright MN, Heuvelink GBM, Gräler B (2018) Random forest as a generic framework for predictive modeling of spatial and spatio-temporal variables. PeerJ 6:e5518.
+- Wunder MB (2010) Using isoscapes to model probability surfaces for determining geographic origins. In: West JB, Bowen GJ, Dawson TE, Tu KP (eds) Isoscapes. Springer, Dordrecht, pp 251–270.
+- Ma C, Vander Zanden HB, Wunder MB, Bowen GJ (2020) assignR: an R package for isotope-based geographic assignment. Methods in Ecology and Evolution 11:996–1001.
+- Balasse M, Obein G, Ughetto-Monfrin J, Mainland I (2012) Investigating seasonality and season of birth in past herds: a reference set of sheep enamel stable oxygen isotope ratios. Archaeometry 54:349–368.
+- Passey BH, Cerling TE (2002) Tooth enamel mineralization in ungulates: implications for recovering a primary isotopic time-series. Geochimica et Cosmochimica Acta 66:3225–3234.
+- Ramirez-Villegas J, Jarvis A (2010) Downscaling global circulation model outputs: the delta method. Decision and Policy Analysis Working Paper 1. CIAT, Cali.
 
 ## 지형·공간통계 · Terrain and spatial statistics
 
@@ -120,6 +131,8 @@
 - Scott DW (1992) Multivariate Density Estimation: Theory, Practice, and Visualization. Wiley.
 - Getis A, Ord JK (1992) The analysis of spatial association by use of distance statistics. Geographical Analysis 24:189–206.
 - Ord JK, Getis A (1995) Local spatial autocorrelation statistics: distributional issues and an application. Geographical Analysis 27:286–306.
+- Anselin L (1995) Local indicators of spatial association—LISA. Geographical Analysis 27:93–115.
+- Benjamini Y, Hochberg Y (1995) Controlling the false discovery rate: a practical and powerful approach to multiple testing. Journal of the Royal Statistical Society B 57:289–300.
 - Smirnov N (1948) Table for estimating the goodness of fit of empirical distributions. Annals of Mathematical Statistics 19:279–281. (two-sample Kolmogorov–Smirnov test)
 - Mardia KV, Jupp PE (2000) Directional Statistics. Wiley. (Rayleigh test)
 - Barnes R, Lehman C, Mulla D (2014) Priority-flood: an optimal depression-filling and watershed-labeling algorithm for digital elevation models. Computers & Geosciences 62:117–127.

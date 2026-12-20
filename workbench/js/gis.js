@@ -426,6 +426,7 @@
       const tables = await formTables(files);
       const synthetic = files.some((f) => /SYNTHETIC|가상/i.test(f.name));
       const res = await W().PY.run("forms", { tables, lang: LANG.cur, synthetic });
+      G.formsTables = tables;
       showResult("forms", LL("자료 양식 점검", "Data form check"), res, [[LL("파일", "Files"), files.map((f) => f.name).join(", ")]]);
       if (res.gis) { G.ed.setData(res.gis.cols, res.gis.rows); zoomToPoints(); }
       if (res.iso && W().iso && W().iso.ed) W().iso.ed.setData(res.iso.cols, res.iso.rows);
@@ -527,7 +528,8 @@
         <label>${LL("학습 레이어 묶음", "Training layer group")}</label><select id="gm-group"></select>
         <label>${LL("환경 변수", "Environmental variables")}</label><div class="checks" id="gm-covs"></div>
         <div class="row2"><div><label>${LL("모형", "Model")}</label><select id="gm-model">${opt("maxent", "MaxEnt", true)}${opt("glm", "GLM")}${opt("rf", LL("랜덤포레스트", "Random forest"))}</select></div><div><label>${LL("정칙화 β", "Regularisation β")}</label><input type="number" id="gm-beta" value="1" step="0.5" min="0.1"></div></div>
-        <div class="checks">${[["l", LL("선형", "linear"), 1], ["q", LL("이차", "quadratic"), 1], ["p", LL("곱", "product")], ["h", LL("힌지", "hinge"), 1]].map(([v, l, c]) => `<label><input type="checkbox" name="gm-feat" value="${v}" ${c ? "checked" : ""}>${l}</label>`).join("")}</div>
+        <div class="checks">${[["l", LL("선형", "linear"), 1], ["q", LL("이차", "quadratic"), 1], ["p", LL("곱", "product")], ["h", LL("힌지", "hinge"), 1], ["auto", LL("자동 (지점 수: <10 l, <15 lq, <80 lqh, 그 이상 lqph)", "auto (by n: <10 l, <15 lq, <80 lqh, else lqph)")]].map(([v, l, c]) => `<label><input type="checkbox" name="gm-feat" value="${v}" ${c ? "checked" : ""}>${l}</label>`).join("")}
+          <label><input type="checkbox" id="gm-tune">${LL("특성 × β 조율표 (ENMeval 방식, 오래 걸림)", "features × β tuning table (ENMeval-style; slow)")}</label></div>
         <div class="row3"><div><label>${LL("배경 수", "Background")}</label><input type="number" id="gm-nbg" value="10000"></div><div><label>${LL("교차검증", "Folds")}</label><input type="number" id="gm-folds" value="5"></div><div><label>${LL("방식", "Mode")}</label><select id="gm-cv">${opt("random", LL("무작위", "random"))}${opt("block", LL("공간 블록", "spatial blocks"), true)}</select></div></div>
         <label>${LL("다른 시기로 투영 (같은 변수 이름)", "Project to other periods (same variable names)")}</label><div class="checks" id="gm-proj"></div>
         <button type="button" class="btn primary" id="gm-run">${LL("분포 모형 실행", "Run the model")}</button>`) +
@@ -614,7 +616,7 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
     const prev = val("gt-dem");
     if ($("#gt-dem")) $("#gt-dem").innerHTML = dems.length ? dems.map((r) => opt(r.key, `${r.name}${r.group ? " · " + r.group : ""}`, r.key === prev || (!prev && r.key === G.dem))).join("") : opt("", LL("먼저 DEM을 불러오세요", "load a DEM first"));
     const cl = (id, list, name, def) => { const box = $(id); if (!box) return; const was = new Set($$(`input[name="${name}"]:checked`).map((x) => x.value)); const seen = new Set($$(`input[name="${name}"]`).map((x) => x.value)); box.innerHTML = list.map((r) => `<label><input type="checkbox" name="${name}" value="${r.key}" ${was.has(r.key) || (!seen.has(r.key) && def(r)) ? "checked" : ""}>${esc(r.name)}${r.group ? ` <span class="muted">(${esc(r.group)})</span>` : ""}</label>`).join("") || `<span class="small muted">–</span>`; };
-    const env = rs.filter((r) => !["hillshade", "time", "viewshed", "kde", "sdm"].includes(r.kind));
+    const env = rs.filter((r) => !["hillshade", "time", "viewshed", "kde", "sdm", "sdmbin", "mess", "posterior"].includes(r.kind));
     cl("#gx-rasters", env, "gx-r", () => false);
     cl("#gl-rasters", env, "gl-r", (r) => ["dem", "slope", "aspect"].includes(r.kind));
     const groups = [...new Set(env.map((r) => r.group || ""))];
@@ -732,10 +734,10 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
     if (window.GeoTIFF) return Promise.resolve(window.GeoTIFF);
     return geotiffLib || (geotiffLib = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"; s.onload = () => res(window.GeoTIFF); s.onerror = () => { geotiffLib = null; rej(new Error("geotiff.js could not be loaded")); }; document.head.appendChild(s); }));
   }
-  async function readTiff(tiff, base, viewOnly) {
-    // GeoTIFF / COG -> raster store. viewOnly: a lat/lon file read for the map view only (remote COGs)
-    const kind = val("gd-kind"), group = val("gd-group").trim();
-    let epsg = val("gd-epsg");
+  async function readTiff(tiff, base, viewOnly, o = {}) {
+    // GeoTIFF / COG -> raster store. viewOnly: a lat/lon file read for the map view only (remote COGs); o overrides the panel's kind/group/CRS
+    const kind = o.kind || val("gd-kind"), group = o.group ?? val("gd-group").trim();
+    let epsg = o.epsg || val("gd-epsg");
     const common = { kind, group, mask_sea: kind === "dem" && on("gd-sea"), unit: kind === "dem" ? "m" : "" };
     const needProj = (e) => e && !["4326", "3857", "auto"].includes(String(e));
     const img = await tiff.getImage();
@@ -903,7 +905,7 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
     await W().PY.ensure(["scikit-learn"]);
     status("");
     const model = val("gm-model");
-    const res = await gisCall("sdm", { points: lite(pts), keys, model, features: checked('input[name="gm-feat"]').join("") || "lq", beta: num("gm-beta", 1), n_bg: num("gm-nbg", 10000), folds: num("gm-folds", 5), cv: val("gm-cv"), project_groups: checked('input[name="gm-p"]') });
+    const res = await gisCall("sdm", { points: lite(pts), keys, model, features: checked('input[name="gm-feat"]').includes("auto") ? "auto" : checked('input[name="gm-feat"]').join("") || "lq", tune: !!(document.getElementById("gm-tune") || {}).checked, beta: num("gm-beta", 1), n_bg: num("gm-nbg", 10000), folds: num("gm-folds", 5), cv: val("gm-cv"), project_groups: checked('input[name="gm-p"]') });
     handleLayers(res);
     showResult("sdm", LL("분포 모형", "Distribution model") + ` (${model === "rf" ? "Random forest" : model.toUpperCase().replace("MAXENT", "MaxEnt")})`, res,
       [[LL("출현 지점", "Presences"), `${pts.length}${fc && fv ? ` (${fc} = ${fv})` : ""}`], [LL("변수", "Variables"), keys.map((k) => (G.rasters[k] || {}).name).join(", ")], ["β", num("gm-beta", 1)], [LL("교차검증", "Cross-validation"), `${num("gm-folds", 5)} × ${val("gm-cv")}`]]);
@@ -950,7 +952,7 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
 
   window.WBGIS = {
     G, pointRows, styleInfo, pieSVG, legendHTML, initMap,
-    api: { gisCall, addLayer, removeLayer, drawLayer, restack, addRasterLayer, addVectorLayer, registerRaster, refreshRasterLists, renderLayerPanel, showResult,
+    api: { gisCall, handleLayers, readTiff, needPts, initMap, addLayer, removeLayer, drawLayer, restack, addRasterLayer, addVectorLayer, registerRaster, refreshRasterLists, renderLayerPanel, showResult,
       terrainTiles, loadGeoTIFF, status, busy, init, onShow },
     state() {
       return { map: G.map, base: G.base, layers: G.layers.filter((l) => l.visible), all: G.layers, bounds: G.map ? G.map.getBounds() : null, styleInfo, pointRows, pieSVG };

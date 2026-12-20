@@ -6,7 +6,7 @@ import traceback
 
 import wb_common
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 
 
 def _san(o):
@@ -41,6 +41,13 @@ def call(name: str, payload: str, bufs=None) -> str:
         elif name == "forms":
             import wb_forms
             out = wb_forms.run(args, args.get("lang", "ko"))
+        elif name == "recipe":
+            import wb_recipes
+            wb_common.close_all("rc_")
+            out = wb_recipes.run(args.get("op", ""), args, args.get("lang", "ko"))
+        elif name == "code":
+            import wb_recipes
+            out = wb_recipes.run_code(args, args.get("lang", "ko"))
         elif name == "citations":
             import wb_cite
             out = wb_cite.catalogue(args.get("lang", "ko"))
@@ -52,7 +59,7 @@ def call(name: str, payload: str, bufs=None) -> str:
                    "pandas": pandas.__version__, "matplotlib": matplotlib.__version__}
         else:
             raise ValueError(f"unknown call: {name}")
-        if name in ("stats", "isoscape", "gis"):
+        if name in ("stats", "isoscape", "gis", "recipe"):
             import wb_cite
             out = wb_cite.attach(name, args, out)
         return json.dumps({"ok": True, "result": _san(out)}, allow_nan=False, default=str)

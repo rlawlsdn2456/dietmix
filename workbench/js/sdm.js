@@ -145,7 +145,7 @@
     for (const sv of S.sheetVars || []) rows.push(["시트변수", sv, "시트 | 열 | 방법(IDW/크리깅/범주) | 시기열"]);
     const use = S.stack.filter((r) => $$(`input[name="sd-use"]`).some((c) => c.checked && c.value === r.key)).map((r) => r.name + (r.group ? ` [${r.group}]` : ""));
     rows.push(["사용변수", use.join(", "), "비우면 학습 시기의 모든 변수"]);
-    rows.push(["모형", pick("sd-model"), "MaxEnt / GLM / 랜덤포레스트"], ["특성", checked('input[name="sd-feat"]').join(""), "l 선형, q 이차, p 곱, h 힌지"], ["베타", val("sd-beta"), "정칙화 배수"],
+    rows.push(["모형", pick("sd-model"), "MaxEnt / GLM / 랜덤포레스트"], ["특성", checked('input[name="sd-feat"]').includes("auto") ? "auto" : checked('input[name="sd-feat"]').join(""), "l 선형, q 이차, p 곱, h 힌지, auto 지점 수에 맞춤"], ["베타", val("sd-beta"), "정칙화 배수"],
       ["배경수", val("sd-nbg"), ""], ["배경영역", val("sd-bgmode") === "buffer" ? "출현반경" : "격자전체", "격자전체 / 출현반경"], ["배경반경km", val("sd-bgkm"), ""],
       ["교차검증겹", val("sd-folds"), ""], ["교차검증방식", val("sd-cv") === "block" ? "공간블록" : "무작위", ""],
       ["기준값", { p10: "10%누락", mtp: "최소출현", maxsss: "민감도특이도최대", fixed: "고정" }[val("sd-thr")], "10%누락 / 최소출현 / 민감도특이도최대 / 고정"], ["기준값고정", val("sd-thrv"), ""],
@@ -349,7 +349,8 @@
         <p class="small" id="sd-pinfo"></p>`) +
       sec("sp-model", LL("⑤ 모형 설정", "⑤ Model settings"), `
         <div class="row2"><div><label>${LL("모형", "Model")}</label><select id="sd-model">${opt("maxent", "MaxEnt", true)}${opt("glm", "GLM")}${opt("rf", LL("랜덤포레스트", "Random forest"))}</select></div><div class="cond" data-when="sd-model=maxent"><label>${LL("정칙화 β", "Regularisation β")}</label><input type="number" id="sd-beta" value="1" step="0.5" min="0.1"></div></div>
-        <div class="checks cond" data-when="sd-model=maxent">${[["l", LL("선형", "linear"), 1], ["q", LL("이차", "quadratic"), 1], ["p", LL("곱", "product")], ["h", LL("힌지", "hinge"), 1]].map(([v, l, c]) => `<label><input type="checkbox" name="sd-feat" value="${v}" ${c ? "checked" : ""}>${l}</label>`).join("")}</div>
+        <div class="checks cond" data-when="sd-model=maxent">${[["l", LL("선형", "linear"), 1], ["q", LL("이차", "quadratic"), 1], ["p", LL("곱", "product")], ["h", LL("힌지", "hinge"), 1], ["auto", LL("자동 (지점 수: <10 l, <15 lq, <80 lqh, 그 이상 lqph)", "auto (by n: <10 l, <15 lq, <80 lqh, else lqph)")]].map(([v, l, c]) => `<label><input type="checkbox" name="sd-feat" value="${v}" ${c ? "checked" : ""}>${l}</label>`).join("")}
+          <label><input type="checkbox" id="sd-tune">${LL("특성 × β 조율표 (ENMeval 방식, 오래 걸림)", "features × β tuning table (ENMeval-style; slow)")}</label></div>
         <div class="row2"><div><label>${LL("배경 지점 수", "Background points")}</label><input type="number" id="sd-nbg" value="10000" step="1000"></div><div><label>${LL("배경 영역", "Background area")}</label><select id="sd-bgmode">${opt("grid", LL("격자 전체", "whole grid"), true)}${opt("buffer", LL("출현 지점 반경 안", "within a radius of presences"))}</select></div></div>
         <div class="cond" data-when="sd-bgmode=buffer"><label>${LL("배경 반경 (km)", "Background radius (km)")}</label><input type="number" id="sd-bgkm" value="10" step="1"></div>
         <div class="row3"><div><label>${LL("교차검증 겹", "Folds")}</label><input type="number" id="sd-folds" value="5" min="2" max="10"></div><div><label>${LL("방식", "Mode")}</label><select id="sd-cv">${opt("block", LL("공간 블록", "spatial blocks"), true)}${opt("random", LL("무작위", "random"))}</select></div><div><label>${LL("난수 씨앗", "Seed")}</label><input type="number" id="sd-seed" value="1"></div></div>
@@ -685,7 +686,7 @@
     await W().PY.ensure(["scikit-learn"]);
     const model = val("sd-model"), label = val("sd-label").trim();
     status(LL("모형 계산 중…", "Fitting the model…"));
-    const payload = { points: pts.map((p) => ({ lat: p.lat, lon: p.lon })), keys, grid: "grid_dem", model, label, features: checked('input[name="sd-feat"]').join("") || "lq", beta: num("sd-beta", 1),
+    const payload = { points: pts.map((p) => ({ lat: p.lat, lon: p.lon })), keys, grid: "grid_dem", model, label, features: checked('input[name="sd-feat"]').includes("auto") ? "auto" : checked('input[name="sd-feat"]').join("") || "lq", tune: !!(document.getElementById("sd-tune") || {}).checked, beta: num("sd-beta", 1),
       n_bg: num("sd-nbg", 10000), bg_mode: val("sd-bgmode"), bg_buffer_km: num("sd-bgkm", 10), folds: num("sd-folds", 5), cv: val("sd-cv"), threshold: val("sd-thr"), threshold_value: num("sd-thrv", 0.5),
       project_groups: checked('input[name="sd-proj"]'), seed: num("sd-seed", 1), show_groups: true };
     const res = await call("sdm", payload);
@@ -828,7 +829,7 @@
   function setMode(m) {
     S.mode = m;
     $$("#gis-mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
-    ["#gis-loader", "#gis-panels", "#gis-editor-card"].forEach((s) => { const e = $(s); if (e) e.hidden = m === "sdm"; });
+    ["#gis-loader", "#gis-panels", "#recipe-panels", "#gis-editor-card"].forEach((s) => { const e = $(s); if (e) e.hidden = m === "sdm"; });
     ["#sdm-panels", "#sdm-editor-card", "#sdm-logbox"].forEach((s) => { const e = $(s); if (e) e.hidden = m !== "sdm"; });
     if (m === "sdm") {
       if (!S.inited) {
