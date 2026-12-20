@@ -1,5 +1,12 @@
 # Changelog
 
+## Workbench 0.8.0 (2026-12-20)
+
+- **Raster colours you can change.** Every raster layer (DEM, isoscape, suitability …) has a 🎨 button: pick a colour ramp (terrain, gist_earth, cividis, viridis …), reverse it, or build your own gradient from two or three colours, and set the value range (empty = 2nd–98th percentile).
+- **Export for QGIS and R.** The ⤓ button on a raster layer gives one ZIP: a Float32 GeoTIFF (NoData −9999) in EPSG:5179 (UTM-K), 4326, 5186, 5187, 5174 or 32652 (bilinear for continuous values, nearest for classes); a `.qml` with the same name that QGIS applies when it opens the file; a QGIS colour-map file; an R script (terra, ggplot2) with the same colours and range; and the styled PNG with a world file and `.aux.xml`, which QGIS places correctly.
+- **More DEM sources.** Download links for the Copernicus GLO-30 tiles under the view (the bucket does not allow direct reading from web pages); NASA Earthdata searches for SRTMGL1 and NASADEM set to the view; OpenTopography Global DEM API with your own key (read directly when the browser allows it, otherwise downloaded in a new tab); a Google Earth Engine script with a choice of SRTM, NASADEM or Copernicus GLO-30 and of the export CRS; reading the view from any web GeoTIFF/COG that allows CORS. `.zip` files with `.hgt`, `.tif` or `.asc` inside can be uploaded.
+- **δ18O VPDB → VSMOW** now uses the IUPAC equation of Brand et al. (2014): 1.03092 × δ + 30.92 (was Coplen et al. 1983: 1.03091 × δ + 30.91; the difference is below 0.01‰ in the archaeological range).
+
 ## Workbench 0.7.0 (2026-12-11)
 
 - **Citations with every result** (`workbench/py/wb_cite.py`). Each analysis returns the citation notices and the references for the methods, models and data it used; they are shown under the summary, and written to the HTML and Word reports (chapter 6), the summary text of the ZIP and a sheet of the results workbook.

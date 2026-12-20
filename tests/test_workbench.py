@@ -485,6 +485,43 @@ class GISTests(unittest.TestCase):
         self.assertIn("2 bins", out["summary"]["findings"][0])
 
 
+class RasterExportTests(unittest.TestCase):
+    """Raster colours and the QGIS / R export (GeoTIFF in another CRS, .qml, colour table, styled PNG, R script)."""
+
+    def test_style_and_export_in_utm_k(self):
+        import base64, io
+        import wb_gis as G
+        from PIL import Image
+        yy, xx = np.meshgrid(np.linspace(1, 0, 60), np.linspace(0, 1, 80), indexing="ij")
+        G.add_raster("ex", 100 + 500 * xx, 35.0, 128.0, 35.3, 128.4, "test dem", "m", "dem", "", "terrain")
+        lay = G.op_render({"key": "ex", "cmap": ["#000000", "#ffffff"], "vmin": 0, "vmax": 1000}, "en")["layer"]
+        self.assertEqual(lay["legend"]["stops"][0], "#000000")
+        self.assertEqual((lay["legend"]["vmin"], lay["legend"]["vmax"]), (0.0, 1000.0))
+        with self.assertRaises(ValueError):
+            G.op_render({"key": "ex", "cmap": "no-such-map"}, "en")
+        G.RASTERS["ex"]["cmap"] = ["#000000", "#ffffff"]
+        try:
+            import pyproj  # noqa: F401
+            epsg = 5179
+        except ImportError:
+            epsg = 4326
+        res = G.op_export({"key": "ex", "epsg": epsg}, "en")
+        f = res["files"]
+        base = res["base"]
+        self.assertTrue({f"{base}.tif", f"{base}.qml", f"{base}_colormap.txt", f"{base}.R", f"{base}_styled.png", f"{base}_styled.pgw", f"{base}_styled.png.aux.xml"} <= set(f))
+        im = Image.open(io.BytesIO(base64.b64decode(f[f"{base}.tif"]["b64"])))
+        self.assertIn(epsg, im.tag_v2[34735])                          # the GeoKey carries the EPSG code
+        z = np.array(im, float)
+        self.assertAlmostEqual(float(np.max(z[z > -9999])), 600, delta=15)
+        self.assertIn('value="1000"', f[f"{base}.qml"]["text"])
+        self.assertIn("#ffffff", f[f"{base}.qml"]["text"])
+        self.assertIn("range = c(0, 1000)", f[f"{base}.R"]["text"])
+        if epsg == 5179:
+            sx, sy = im.tag_v2[33550][:2]
+            self.assertGreater(sx, 100)                                 # metres, not degrees
+            self.assertAlmostEqual(sx, sy)
+
+
 class CitationTests(unittest.TestCase):
     def test_every_key_resolves_and_reference_file_is_current(self):
         import wb_cite

@@ -18,6 +18,8 @@ Methods follow the published descriptions:
 from __future__ import annotations
 
 import base64
+import html
+import re
 import io
 import math
 from typing import Dict, List, Optional
@@ -207,6 +209,18 @@ def parse_asc(text):
 
 
 # ----------------------------------------------------------------------------- display
+def get_cmap(cmap):
+    """A colormap from a matplotlib name ('terrain', 'viridis_r' …) or an own gradient: a list of colours from low to high."""
+    if isinstance(cmap, (list, tuple)):
+        cols = [c for c in cmap if c]
+        if len(cols) < 2:
+            raise ValueError("an own gradient needs at least two colours")
+        return matplotlib.colors.LinearSegmentedColormap.from_list("custom", cols)
+    if cmap not in matplotlib.colormaps:
+        raise ValueError(f"unknown colour map '{cmap}' (use a matplotlib name such as terrain, gist_earth, viridis, or a list of colours)")
+    return matplotlib.colormaps[cmap]
+
+
 def render_png(key, cmap=None, vmin=None, vmax=None, max_px=1400, alpha_low=None, classes=None, opacity_by_value=False):
     """PNG (base64) of a raster resampled to Web Mercator rows, with its colour scale."""
     r = RASTERS[key]
@@ -236,7 +250,7 @@ def render_png(key, cmap=None, vmin=None, vmax=None, max_px=1400, alpha_low=None
             m = np.isclose(zm, v)
             rgba[m] = matplotlib.colors.to_rgba(col)
     else:
-        cm = matplotlib.colormaps[cmap]
+        cm = get_cmap(cmap)
         norm = (zm - vmin) / (vmax - vmin)
         rgba = cm(np.clip(norm, 0, 1))
         if opacity_by_value:
@@ -248,7 +262,7 @@ def render_png(key, cmap=None, vmin=None, vmax=None, max_px=1400, alpha_low=None
     plt.imsave(buf, rgba, format="png")
     return {"png": base64.b64encode(buf.getvalue()).decode("ascii"), "bounds": [[r["south"], r["west"]], [r["north"], r["east"]]],
             "legend": {"type": "classes" if classes else "ramp", "cmap": cmap, "vmin": float(vmin), "vmax": float(vmax), "unit": r["unit"],
-                       "classes": classes, "stops": [matplotlib.colors.to_hex(matplotlib.colormaps[cmap](x)) for x in np.linspace(0, 1, 9)] if not classes else None}}
+                       "classes": classes, "stops": [matplotlib.colors.to_hex(get_cmap(cmap)(x)) for x in np.linspace(0, 1, 9)] if not classes else None}}
 
 
 def layer_out(key, **kw):
@@ -1019,8 +1033,164 @@ def op_site_location(payload, lang):
 
 
 def op_render(payload, lang):
+    """Restyle a raster. The style is kept with the raster, so exports (GeoTIFF + QGIS style, PNG, R script) use it."""
     key = payload["key"]
-    return {"layer": layer_out(key, cmap=payload.get("cmap"), vmin=payload.get("vmin"), vmax=payload.get("vmax"))}
+    r = RASTERS[key]
+    for k in ("cmap", "vmin", "vmax"):          # a key that is present but null resets to automatic
+        if k in payload:
+            r[k] = payload[k]
+    get_cmap(r.get("cmap") or "viridis")        # fail here, with a clear message, on an unknown name
+    return {"layer": layer_out(key)}
+
+
+# ----------------------------------------------------------------------------- export for QGIS and R
+CRS_LABEL = {4326: "WGS 84 (EPSG:4326)", 5179: "Korea 2000 / Unified CS, UTM-K (EPSG:5179)", 5186: "Korea 2000 / Central Belt 2010 (EPSG:5186)",
+             5187: "Korea 2000 / East Belt 2010 (EPSG:5187)", 5174: "Korean 1985 / Modified Central Belt (EPSG:5174)", 32652: "WGS 84 / UTM zone 52N (EPSG:32652)"}
+
+
+def warp(r, epsg, method="bilinear", max_cells=4_000_000):
+    """The lat/lon raster r on a north-up grid in EPSG `epsg` -> (z, x_left, y_top, dx, dy). Cell size ≈ the source cell
+    in metres (enlarged if the grid would exceed max_cells). Bilinear for continuous values, nearest for classes."""
+    nr, nc, dlat, dlon = grid_info(r)
+    if int(epsg) == 4326:
+        return r["z"], r["west"], r["north"], dlon, dlat
+    import pyproj
+    fwd = pyproj.Transformer.from_crs(4326, int(epsg), always_xy=True)
+    inv = pyproj.Transformer.from_crs(int(epsg), 4326, always_xy=True)
+    t = np.linspace(0, 1, 61)
+    lon = np.concatenate([r["west"] + t * (r["east"] - r["west"])] * 2 + [np.full(61, r["west"]), np.full(61, r["east"])])
+    lat = np.concatenate([np.full(61, r["south"]), np.full(61, r["north"])] + [r["south"] + t * (r["north"] - r["south"])] * 2)
+    x, y = fwd.transform(lon, lat)
+    xmin, xmax, ymin, ymax = float(np.min(x)), float(np.max(x)), float(np.min(y)), float(np.max(y))
+    dx_m, dy_m = cell_size_m(r)
+    res = float(min(np.nanmean(dx_m), dy_m))
+    if (xmax - xmin) * (ymax - ymin) / res ** 2 > max_cells:
+        res = math.sqrt((xmax - xmin) * (ymax - ymin) / max_cells)
+    nx, ny = max(1, int(math.ceil((xmax - xmin) / res))), max(1, int(math.ceil((ymax - ymin) / res)))
+    xs = xmin + (np.arange(nx) + 0.5) * res
+    out = np.empty((ny, nx), np.float32)
+    order = 0 if method == "near" else 1
+    for i0 in range(0, ny, 256):                # row blocks keep memory small in the browser
+        ys = ymax - (np.arange(i0, min(ny, i0 + 256)) + 0.5) * res
+        X, Y = np.meshgrid(xs, ys)
+        lo, la = inv.transform(X.ravel(), Y.ravel())
+        out[i0:i0 + len(ys)] = sample(r, la, lo, order).reshape(len(ys), nx)
+    return out, xmin, ymax, res, res
+
+
+def tiff_bytes(z, x_left, y_top, dx, dy, epsg=4326, nodata=-9999.0):
+    """Float32 GeoTIFF with GeoKeys for a geographic (4326) or projected (metre) EPSG system and GDAL_NODATA."""
+    from PIL import Image, TiffImagePlugin
+    z = np.where(np.isfinite(z), z, nodata).astype(np.float32)
+    im = Image.fromarray(z, mode="F")
+    ifd = TiffImagePlugin.ImageFileDirectory_v2()
+    ifd[33550] = (float(dx), float(dy), 0.0)
+    ifd.tagtype[33550] = 12
+    ifd[33922] = (0.0, 0.0, 0.0, float(x_left), float(y_top), 0.0)
+    ifd.tagtype[33922] = 12
+    if int(epsg) == 4326:
+        ifd[34735] = (1, 1, 0, 4, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326, 2054, 0, 1, 9102)
+    else:   # ModelTypeProjected, RasterPixelIsArea, ProjectedCSType, metres
+        ifd[34735] = (1, 1, 0, 4, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, int(epsg), 3076, 0, 1, 9001)
+    ifd.tagtype[34735] = 3
+    ifd[42113] = str(int(nodata))
+    ifd.tagtype[42113] = 2
+    buf = io.BytesIO()
+    im.save(buf, format="TIFF", tiffinfo=ifd)
+    return buf.getvalue()
+
+
+def _wkt(epsg):
+    if int(epsg) == 4326:
+        return 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4326"]]'
+    import pyproj
+    return pyproj.CRS.from_epsg(int(epsg)).to_wkt()
+
+
+def style_of(r):
+    """(colormap, vmin, vmax) of a raster as shown on the map."""
+    z = r["z"]
+    fin = np.isfinite(z)
+    vmin = r.get("vmin") if r.get("vmin") is not None else (float(np.nanpercentile(z, 2)) if fin.any() else 0.0)
+    vmax = r.get("vmax") if r.get("vmax") is not None else (float(np.nanpercentile(z, 98)) if fin.any() else 1.0)
+    return get_cmap(r.get("cmap") or "viridis"), float(vmin), float(vmax) if vmax > vmin else float(vmin) + 1
+
+
+def qml_text(r, n=11):
+    """QGIS layer style (singleband pseudocolor, interpolated) with the raster's current colours and range."""
+    cm, lo, hi = style_of(r)
+    items = "\n".join(f'          <item alpha="255" value="{v:.6g}" label="{v:.4g}" color="{matplotlib.colors.to_hex(cm(i / (n - 1)))}"/>'
+                      for i, v in enumerate(np.linspace(lo, hi, n)))
+    return f"""<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>
+<qgis version="3.44" styleCategories="Symbology">
+  <pipe>
+    <rasterrenderer type="singlebandpseudocolor" band="1" opacity="1" alphaBand="-1" nodataColor="" classificationMin="{lo:.6g}" classificationMax="{hi:.6g}">
+      <rastershader>
+        <colorrampshader colorRampType="INTERPOLATED" classificationMode="1" clip="0" minimumValue="{lo:.6g}" maximumValue="{hi:.6g}">
+{items}
+        </colorrampshader>
+      </rastershader>
+    </rasterrenderer>
+  </pipe>
+</qgis>
+"""
+
+
+def color_table(r, n=11):
+    """QGIS 'Load color map from file' text (also readable as a list of value, R, G, B, A)."""
+    cm, lo, hi = style_of(r)
+    rows = []
+    for i, v in enumerate(np.linspace(lo, hi, n)):
+        c = [int(round(255 * x)) for x in cm(i / (n - 1))[:3]]
+        rows.append(f"{v:.6g},{c[0]},{c[1]},{c[2]},255,{v:.4g}")
+    return "# QGIS Generated Color Map Export File\nINTERPOLATION:INTERPOLATED\n" + "\n".join(rows) + "\n"
+
+
+def r_script(r, base, epsg, n=9):
+    cm, lo, hi = style_of(r)
+    cols = ", ".join(f'"{matplotlib.colors.to_hex(cm(i / (n - 1)))}"' for i in range(n))
+    unit = f" ({r['unit']})" if r.get("unit") else ""
+    return f"""# {r['name']}{unit} — exported from the Archaeo-science Workbench
+# GeoTIFF in EPSG:{int(epsg)}; NoData = -9999. Same colours and range as on the workbench map.
+library(terra)
+r <- rast("{base}.tif")
+pal <- colorRampPalette(c({cols}))(256)
+plot(r, col = pal, range = c({lo:.6g}, {hi:.6g}), main = "{r['name']}{unit}")
+
+# ggplot2 version
+# library(ggplot2); library(tidyterra)
+# ggplot() + geom_spatraster(data = r) +
+#   scale_fill_gradientn(colours = pal, limits = c({lo:.6g}, {hi:.6g}), na.value = NA) + theme_minimal()
+"""
+
+
+def op_export(payload, lang):
+    """One raster for QGIS and R: GeoTIFF (EPSG of choice), .qml style, colour table, styled PNG with world file and
+    .aux.xml (opens in place in QGIS), R script. Returns base64 / text per file."""
+    key = payload["key"]
+    r = RASTERS[key]
+    epsg = int(payload.get("epsg") or 4326)
+    method = payload.get("method") or ("near" if r.get("kind") == "categorical" else "bilinear")
+    base = re.sub(r"[^\w.-]+", "_", payload.get("base") or r["name"]).strip("_") or "raster"
+    if epsg != 4326:
+        base += f"_EPSG{epsg}"
+    z, xl, yt, dx, dy = warp(r, epsg, method)
+    files = {f"{base}.tif": {"b64": base64.b64encode(tiff_bytes(z, xl, yt, dx, dy, epsg)).decode("ascii")},
+             f"{base}.qml": {"text": qml_text(r)}, f"{base}_colormap.txt": {"text": color_table(r)},
+             f"{base}.R": {"text": r_script(r, base, epsg)}}
+    if payload.get("png", True):
+        cm, lo, hi = style_of(r)
+        rgba = cm(np.clip((np.nan_to_num(z, nan=lo) - lo) / (hi - lo), 0, 1))
+        rgba[~np.isfinite(z)] = 0
+        buf = io.BytesIO()
+        plt.imsave(buf, rgba, format="png")
+        files[f"{base}_styled.png"] = {"b64": base64.b64encode(buf.getvalue()).decode("ascii")}
+        files[f"{base}_styled.pgw"] = {"text": f"{dx:.10g}\n0\n0\n{-dy:.10g}\n{xl + dx / 2:.10g}\n{yt - dy / 2:.10g}\n"}
+        files[f"{base}_styled.png.aux.xml"] = {"text": f"<PAMDataset>\n  <SRS>{html.escape(_wkt(epsg))}</SRS>\n</PAMDataset>\n"}
+    nr, nc = z.shape
+    return {"files": files, "base": base, "crs": CRS_LABEL.get(epsg, f"EPSG:{epsg}"), "shape": [nr, nc], "cell": dx,
+            "note": tr(lang, f"{CRS_LABEL.get(epsg, epsg)}, {nc} × {nr} 칸, 칸 크기 {dx:.4g}{' 도' if epsg == 4326 else ' m'}, 재표본 {method}.",
+                       f"{CRS_LABEL.get(epsg, epsg)}, {nc} × {nr} cells, cell {dx:.4g}{' deg' if epsg == 4326 else ' m'}, resampling {method}.")}
 
 
 def op_asc(payload, lang):
@@ -1078,7 +1248,7 @@ def run(op: str, payload: dict, bufs=None) -> dict:
     if op == "load":
         return op_load(payload, lang, bufs or {})
     fn = {"info": op_info, "terrain": op_terrain, "extract": op_extract, "catchment": op_catchment, "viewshed": op_viewshed,
-          "pattern": op_pattern, "kde": op_kde, "hotspot": op_hotspot, "siteloc": op_site_location, "render": op_render,
+          "pattern": op_pattern, "kde": op_kde, "hotspot": op_hotspot, "siteloc": op_site_location, "render": op_render, "export": op_export,
           "asc": op_asc, "import_grid": op_import_grid, "remove": op_remove}.get(op)
     if op in ("sdm",):
         import wb_sdm

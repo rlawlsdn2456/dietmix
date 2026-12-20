@@ -67,10 +67,10 @@ ISO_NOTES = {
 }
 # Conversions: (label key, function, citation)
 CONVERSIONS = {
-    "carb_vsmow": ("δ¹⁸O 탄산염 (‰ VSMOW)", "δ¹⁸O carbonate (‰ VSMOW)", lambda x: 1.03091 * x + 30.91,
-                   "VPDB→VSMOW: δ = 1.03091 × δ(VPDB) + 30.91 (Coplen et al. 1983)"),
-    "carb_dw": ("추정 음용수 δ¹⁸O (‰ VSMOW)", "estimated drinking-water δ¹⁸O (‰ VSMOW)", lambda x: 1.590 * (1.03091 * x + 30.91) - 48.634,
-                "δ¹⁸O(dw) = 1.590 × δ¹⁸O(carbonate, VSMOW) − 48.634 (Chenery et al. 2012); VPDB→VSMOW (Coplen et al. 1983)"),
+    "carb_vsmow": ("δ¹⁸O 탄산염 (‰ VSMOW)", "δ¹⁸O carbonate (‰ VSMOW)", lambda x: 1.03092 * x + 30.92,
+                   "VPDB→VSMOW: δ = 1.03092 × δ(VPDB) + 30.92 (Brand et al. 2014, IUPAC)"),
+    "carb_dw": ("추정 음용수 δ¹⁸O (‰ VSMOW)", "estimated drinking-water δ¹⁸O (‰ VSMOW)", lambda x: 1.590 * (1.03092 * x + 30.92) - 48.634,
+                "δ¹⁸O(dw) = 1.590 × δ¹⁸O(carbonate, VSMOW) − 48.634 (Chenery et al. 2012); VPDB→VSMOW (Brand et al. 2014)"),
     "phos_dw": ("추정 음용수 δ¹⁸O (‰ VSMOW)", "estimated drinking-water δ¹⁸O (‰ VSMOW)", lambda x: 1.54 * x - 33.72,
                 "δ¹⁸O(dw) = 1.54 × δ¹⁸O(phosphate) − 33.72 (Daux et al. 2008)"),
 }

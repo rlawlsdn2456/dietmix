@@ -491,23 +491,9 @@ def op_remove(payload, lang):
 # ----------------------------------------------------------------------------- GeoTIFF
 def geotiff_bytes(key, nodata=-9999.0):
     """Float32 GeoTIFF in EPSG:4326 (ModelPixelScale, ModelTiepoint, GeoKeys, GDAL_NODATA)."""
-    from PIL import Image, TiffImagePlugin
     r = G.RASTERS[key]
     nr, nc, dlat, dlon = G.grid_info(r)
-    z = np.where(np.isfinite(r["z"]), r["z"], nodata).astype(np.float32)
-    im = Image.fromarray(z, mode="F")
-    ifd = TiffImagePlugin.ImageFileDirectory_v2()
-    ifd[33550] = (float(dlon), float(dlat), 0.0)
-    ifd.tagtype[33550] = 12
-    ifd[33922] = (0.0, 0.0, 0.0, float(r["west"]), float(r["north"]), 0.0)
-    ifd.tagtype[33922] = 12
-    ifd[34735] = (1, 1, 0, 4, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326, 2054, 0, 1, 9102)
-    ifd.tagtype[34735] = 3
-    ifd[42113] = str(int(nodata))
-    ifd.tagtype[42113] = 2
-    buf = io.BytesIO()
-    im.save(buf, format="TIFF", tiffinfo=ifd)
-    return buf.getvalue()
+    return G.tiff_bytes(r["z"], r["west"], r["north"], dlon, dlat, 4326, nodata)
 
 
 def op_geotiff(payload, lang):

@@ -1,6 +1,6 @@
 # 참고문헌 · References
 
-워크벤치 0.7.0이 쓰는 모형·프로그램·방법·자료의 문헌입니다. 이 파일은 `workbench/py/wb_cite.py`에서 자동으로 만듭니다(`python scripts/make_references.py`).
+워크벤치 0.8.0이 쓰는 모형·프로그램·방법·자료의 문헌입니다. 이 파일은 `workbench/py/wb_cite.py`에서 자동으로 만듭니다(`python scripts/make_references.py`).
 
 ## 인용 안내 · Citation notices
 
@@ -15,7 +15,7 @@
 
 ## 프로그램과 계산 라이브러리 · Software and libraries
 
-- Kim J (2026) Archaeo-Science Workbench (고고 자연과학 워크벤치), version 0.7.0. https://rlawlsdn2456.github.io/dietmix/workbench/ (source: https://github.com/rlawlsdn2456/dietmix). MIT License.
+- Kim J (2026) Archaeo-Science Workbench (고고 자연과학 워크벤치), version 0.8.0. https://rlawlsdn2456.github.io/dietmix/workbench/ (source: https://github.com/rlawlsdn2456/dietmix). MIT License.
 - The Pyodide development team (2021–) Pyodide: Python in the browser with WebAssembly. https://pyodide.org. doi:10.5281/zenodo.5156931.
 - Harris CR, Millman KJ, van der Walt SJ, et al. (2020) Array programming with NumPy. Nature 585:357–362.
 - Virtanen P, Gommers R, Oliphant TE, et al. (2020) SciPy 1.0: fundamental algorithms for scientific computing in Python. Nature Methods 17:261–272.
@@ -99,7 +99,7 @@
 - Shepard D (1968) A two-dimensional interpolation function for irregularly-spaced data. Proc. 23rd ACM National Conference, 517–524.
 - Moran PAP (1950) Notes on continuous stochastic phenomena. Biometrika 37:17–23.
 - Bataille CP, Crowley BE, Wooller MJ, Bowen GJ (2020) Advances in global bioavailable strontium isoscapes. Palaeogeography, Palaeoclimatology, Palaeoecology 555:109849.
-- Coplen TB, Kendall C, Hopple J (1983) Comparison of stable isotope reference samples. Nature 302:236–238.
+- Brand WA, Coplen TB, Vogl J, Rosner M, Prohaska T (2014) Assessment of international reference materials for isotope-ratio analysis (IUPAC Technical Report). Pure and Applied Chemistry 86:425–467. doi:10.1515/pac-2013-1023
 - Chenery CA, Pashley V, Lamb AL, Sloane HJ, Evans JA (2012) The oxygen isotope relationship between the phosphate and structural carbonate fractions of human bioapatite. Rapid Communications in Mass Spectrometry 26:309–319.
 - Daux V, Lécuyer C, Héran M-A, et al. (2008) Oxygen isotope fractionation between human phosphate and water revisited. Journal of Human Evolution 55:1138–1147.
 

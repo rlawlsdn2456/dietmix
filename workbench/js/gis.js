@@ -220,11 +220,12 @@
         <div class="lprow"><input type="checkbox" data-act="vis" ${l.visible ? "checked" : ""} aria-label="${esc(l.name)}"><span class="lpname" title="${esc(l.name)}">${esc(l.name)}</span>
         <button type="button" class="x" data-act="up" title="${LL("위로", "up")}" ${i === 0 ? "disabled" : ""}>▲</button><button type="button" class="x" data-act="down" title="${LL("아래로", "down")}" ${i === G.layers.length - 1 ? "disabled" : ""}>▼</button>
         ${l.type === "points" ? `<button type="button" class="x" data-act="style" title="${LL("기호", "style")}">✎</button>` : ""}
-        ${l.type === "raster" ? `<button type="button" class="x" data-act="asc" title="${LL("격자 내려받기(.asc)", "download grid (.asc)")}">⤓</button>` : l.type === "vector" ? `<button type="button" class="x" data-act="gj" title="GeoJSON">⤓</button>` : ""}
+        ${l.type === "raster" ? `<button type="button" class="x" data-act="rstyle" title="${LL("색 그라디언트·범위", "colours and range")}">🎨</button><button type="button" class="x" data-act="rexp" title="${LL("QGIS·R용 내보내기 (GeoTIFF·스타일·PNG·R)", "export for QGIS and R (GeoTIFF, style, PNG, R)")}">⤓</button>` : l.type === "vector" ? `<button type="button" class="x" data-act="gj" title="GeoJSON">⤓</button>` : ""}
         ${l.type !== "points" ? `<button type="button" class="x" data-act="rm" title="${LL("지우기", "remove")}">×</button>` : ""}</div>
         <input type="range" min="0.05" max="1" step="0.05" value="${l.opacity}" data-act="op" aria-label="opacity">
         <div class="lplegend">${legendHTML(l)}</div>
-        ${l.type === "points" && G.styleOpen ? styleForm(l) : ""}</li>`).join("")}</ul>`;
+        ${l.type === "points" && G.styleOpen ? styleForm(l) : ""}
+        ${l.type === "raster" && G.rOpen && G.rOpen.id === l.id ? (G.rOpen.what === "style" ? rasterStyleForm(l) : rasterExportForm(l)) : ""}</li>`).join("")}</ul>`;
     $("#gl-base").addEventListener("change", (e) => setBase(e.target.value));
     $$("li[data-id]", box).forEach((li) => {
       const l = G.layers.find((x) => x.id === +li.dataset.id);
@@ -241,10 +242,64 @@
         if (a === "rm") removeLayer(l.id);
         if (a === "style") { G.styleOpen = !G.styleOpen; renderLayerPanel(); }
         if (a === "gj") W().download(`${l.name.replace(/[^\p{L}\p{N}_.-]+/gu, "_")}.geojson`, JSON.stringify(l.geojson), "application/geo+json");
+        if (a === "rstyle" || a === "rexp") { const w = a === "rstyle" ? "style" : "export"; G.rOpen = G.rOpen && G.rOpen.id === l.id && G.rOpen.what === w ? null : { id: l.id, what: w }; renderLayerPanel(); }
+        if (a === "rs-apply" || a === "rs-auto") await restyleRaster(l, li, a === "rs-auto");
+        if (a === "rx-go") await exportRaster(l, li, e.target);
         if (a === "asc") { try { const r = await gisCall("asc", { key: l.rkey }); const b = l.name.replace(/[^\p{L}\p{N}_.-]+/gu, "_"); W().download(`${b}.asc`, r.asc, "text/plain"); W().download(`${b}.prj`, r.prj, "text/plain"); } catch (err) { toast(err.message); } }
       });
     });
   }
+  // ------------------------------------------------------------------ raster colours (DEM gradient etc.) and export
+  const CMAPS = ["terrain", "gist_earth", "cividis", "viridis", "magma", "inferno", "Greys", "YlOrBr", "YlGnBu", "BrBG", "RdYlBu_r", "Spectral_r", "Blues", "Reds"];
+  function rasterStyle(l) {
+    return l.rstyle || (l.rstyle = { cmap: l.legend && typeof l.legend.cmap === "string" ? l.legend.cmap.replace(/_r$/, "") : "viridis", rev: !!(l.legend && /_r$/.test(l.legend.cmap || "")),
+      own: false, c1: "#1f4e3d", c2: "#d8c48a", c3: "#ffffff", mid: true, vmin: "", vmax: "" });
+  }
+  function rasterStyleForm(l) {
+    const st = rasterStyle(l), lg = l.legend || {};
+    return `<div class="stylef"><label>${LL("색 그라디언트", "Colour ramp")} <select data-rs="cmap">${CMAPS.map((c) => opt(c, c, !st.own && c === st.cmap)).join("")}${opt("__own", LL("직접 고르기", "my own colours"), st.own)}</select>
+      <label class="inline"><input type="checkbox" data-rs="rev" ${st.rev ? "checked" : ""}>${LL("뒤집기", "reverse")}</label></label>
+      <label>${LL("내 색 (낮음 → 높음)", "My colours (low → high)")} <input type="color" data-rs="c1" value="${st.c1}"><input type="color" data-rs="c2" value="${st.c2}"><input type="color" data-rs="c3" value="${st.c3}">
+      <label class="inline"><input type="checkbox" data-rs="mid" ${st.mid ? "checked" : ""}>${LL("가운데 색", "middle colour")}</label></label>
+      <label>${LL("범위", "Range")} <input type="number" step="any" data-rs="vmin" style="width:6em" placeholder="${(+(lg.vmin || 0)).toPrecision(4)}"> – <input type="number" step="any" data-rs="vmax" style="width:6em" placeholder="${(+(lg.vmax || 1)).toPrecision(4)}"></label>
+      <div><button type="button" class="btn tiny" data-act="rs-apply">${LL("적용", "Apply")}</button> <button type="button" class="btn tiny" data-act="rs-auto">${LL("범위 자동", "Auto range")}</button></div>
+      <p class="small muted">${LL("빈 범위는 자동(2–98 백분위). 바꾼 색과 범위는 ⤓ 내보내기(QGIS 스타일·PNG·R)에도 그대로 들어갑니다.", "Empty range = automatic (2nd–98th percentile). Colours and range go into the ⤓ export (QGIS style, PNG, R).")}</p></div>`;
+  }
+  async function restyleRaster(l, li, auto) {
+    const g = (k) => $(`[data-rs="${k}"]`, li), st = rasterStyle(l);
+    const sel = g("cmap").value;
+    Object.assign(st, { own: sel === "__own", cmap: sel === "__own" ? st.cmap : sel, rev: g("rev").checked, c1: g("c1").value, c2: g("c2").value, c3: g("c3").value, mid: g("mid").checked,
+      vmin: auto ? "" : g("vmin").value, vmax: auto ? "" : g("vmax").value });
+    let cmap = st.own ? (st.mid ? [st.c1, st.c2, st.c3] : [st.c1, st.c3]) : st.cmap;
+    if (st.rev) cmap = Array.isArray(cmap) ? cmap.slice().reverse() : cmap + "_r";
+    const num_ = (x) => (x === "" || x == null || !isFinite(+x) ? null : +x);
+    try {
+      const r = await gisCall("render", { key: l.rkey, cmap, vmin: num_(st.vmin), vmax: num_(st.vmax) });
+      Object.assign(l, { png: r.layer.png, legend: r.layer.legend });
+      drawLayer(l); restack(); renderLayerPanel();
+    } catch (err) { toast(err.message); }
+  }
+  function rasterExportForm(l) {
+    return `<div class="stylef"><label>${LL("좌표계", "CRS")} <select data-rx="epsg">${opt("5179", "UTM-K (EPSG:5179)", true)}${opt("4326", "WGS84 (EPSG:4326)")}${opt("5186", LL("중부원점 (5186)", "Central Belt (5186)"))}${opt("5187", LL("동부원점 (5187)", "East Belt (5187)"))}${opt("5174", "Bessel (5174)")}${opt("32652", "UTM 52N (32652)")}</select></label>
+      <label>${LL("재표본", "Resampling")} <select data-rx="method">${opt("", LL("자동 (연속 = bilinear, 범주 = near)", "auto (continuous bilinear, classes near)"), true)}${opt("bilinear", "bilinear")}${opt("near", "near")}</select></label>
+      <label class="inline"><input type="checkbox" data-rx="png" checked>${LL("채색 PNG + 위치 파일(.pgw, .aux.xml)", "styled PNG + world file (.pgw, .aux.xml)")}</label>
+      <div><button type="button" class="btn tiny primary" data-act="rx-go">${LL("ZIP 내려받기", "Download ZIP")}</button> <button type="button" class="btn tiny" data-act="asc">.asc</button></div>
+      <p class="small muted">${LL("ZIP: GeoTIFF(Float32, NoData −9999) · 같은 이름의 .qml(QGIS가 열 때 이 색을 자동 적용) · 색표(QGIS '파일에서 색 불러오기') · R 스크립트(terra) · 채색 PNG. 채색 PNG는 QGIS에 그대로 올려 조판에 쓸 수 있습니다.", "ZIP: GeoTIFF (Float32, NoData −9999), a .qml with the same name (QGIS applies these colours when it opens the file), a colour table (QGIS 'load colour map from file'), an R script (terra) and a styled PNG that drops into a QGIS layout.")}</p></div>`;
+  }
+  async function exportRaster(l, li, btn) {
+    const g = (k) => $(`[data-rx="${k}"]`, li), epsg = +g("epsg").value;
+    busy(btn, true, LL("만드는 중…", "Building…"));
+    try {
+      if (epsg !== 4326) await W().PY.ensure(["pyproj"]);
+      const r = await gisCall("export", { key: l.rkey, epsg, method: g("method").value || null, png: g("png").checked, base: l.name });
+      const JSZip = await window.WBReport.loadJSZip(), z = new JSZip();
+      for (const [n, f] of Object.entries(r.files)) f.b64 ? z.file(n, f.b64, { base64: true }) : z.file(n, f.text);
+      W().download(`${r.base}.zip`, await z.generateAsync({ type: "blob" }), "application/zip");
+      toast(r.note);
+    } catch (err) { toast(err.message); }
+    busy(btn, false);
+  }
+
   function styleForm(l) {
     const st = l.style, cols = G.ed ? G.ed.cols : [];
     return `<div class="stylef"><label>${LL("기호 방식", "Symbology")} <select data-act="st-mode">${opt("single", LL("단일 기호", "single symbol"), st.mode === "single")}${opt("category", LL("범주별 색 (예: 시대)", "categorised (e.g. period)"), st.mode === "category")}${opt("graduated", LL("값 단계별 색 (예: δ13C)", "graduated (e.g. δ13C)"), st.mode === "graduated")}${opt("pie", LL("파이 차트 (구성비)", "pie charts (composition)"), st.mode === "pie")}</select></label>
@@ -363,8 +418,21 @@
         <div class="row2"><div><label>${LL("해상도", "Resolution")}</label><select id="gd-res">${opt("auto", LL("자동 (화면에 맞춤)", "auto (fit view)"), true)}${opt("30", "≈ 30 m")}${opt("60", "≈ 60 m")}${opt("120", "≈ 120 m")}${opt("250", "≈ 250 m")}</select></div>
         <div><label>&nbsp;</label><label class="inline"><input type="checkbox" id="gd-sea" checked>${LL("바다 지우기", "mask the sea")}</label></div></div>
         <button type="button" class="btn primary" id="gd-fetch">${LL("지도 범위의 DEM 받기", "Get the DEM for this view")}</button>
-        <hr><label>${LL("파일 올리기: GeoTIFF(.tif), ASCII 격자(.asc), SRTM(.hgt)", "Upload: GeoTIFF (.tif), ASCII grid (.asc), SRTM (.hgt)")}</label>
-        <input type="file" id="gd-file" accept=".tif,.tiff,.asc,.hgt,.txt" multiple>
+        <p class="small muted">${LL("‘지형 타일’은 OpenStreetMap 계열 지도가 쓰는 AWS Terrain Tiles(Mapzen, SRTM·NASADEM 등 합성)입니다. OpenStreetMap 자체는 고도 자료를 배포하지 않습니다.", "The terrain tiles are AWS Terrain Tiles (Mapzen; merged SRTM, NASADEM and others), used by OpenStreetMap-based maps. OpenStreetMap itself publishes no elevation data.")}</p>
+        <details class="more" id="gd-more"><summary>${LL("다른 DEM·기후 자료 받기: Copernicus GLO-30 · NASA · OpenTopography · 구글 어스 엔진 · 웹 GeoTIFF", "Other DEM and climate sources: Copernicus GLO-30, NASA, OpenTopography, Google Earth Engine, web GeoTIFF")}</summary>
+          <p class="small muted">${LL("브라우저가 바로 읽을 수 있는 곳(CORS 허용)은 바로 불러오고, 아니면 지금 지도 범위에 맞는 내려받기 주소를 만들어 줍니다. 받은 파일(.tif, .hgt, .zip)은 아래 ‘파일 올리기’로 올리세요.", "Sources the browser may read (CORS) load directly; for the rest you get download links for the current view. Upload what you get (.tif, .hgt, .zip) below.")}</p>
+          <div class="row2"><button type="button" class="btn tiny" id="gd-cop">${LL("Copernicus GLO-30 타일 주소", "Copernicus GLO-30 tile links")}</button><button type="button" class="btn tiny" id="gd-nasa">${LL("NASA SRTM·NASADEM 타일", "NASA SRTM / NASADEM tiles")}</button></div>
+          <div id="gd-links" class="small"></div>
+          <div class="row2"><div><label>OpenTopography API key</label><input id="gd-otkey" type="password" autocomplete="off" placeholder="${LL("opentopography.org 무료 키", "free key from opentopography.org")}"></div>
+          <div><label>${LL("자료", "Dataset")}</label><select id="gd-ottype">${opt("COP30", "Copernicus GLO-30", true)}${opt("SRTMGL1", "SRTM GL1 (30 m)")}${opt("NASADEM", "NASADEM")}${opt("AW3D30", "ALOS AW3D30")}${opt("COP90", "Copernicus GLO-90")}</select></div></div>
+          <button type="button" class="btn tiny" id="gd-ot">${LL("OpenTopography에서 지도 범위 받기", "Get the view from OpenTopography")}</button>
+          <hr><label>${LL("웹 GeoTIFF·COG 주소 (지도 범위만 읽음)", "Web GeoTIFF / COG URL (reads the view only)")}</label>
+          <input id="gd-url" placeholder="https://…/CHELSA_bio1_1981-2010_V.2.1.tif">
+          <button type="button" class="btn tiny" id="gd-urlgo">${LL("주소에서 불러오기", "Load from URL")}</button>
+          <p class="small muted">${LL("서버가 범위 요청과 CORS를 허용해야 합니다(못 읽으면 그 주소로 받아 올리세요). 경위도(EPSG:4326) 파일은 지도 범위만 잘라 읽고, 투영 좌표 파일은 전체를 줄여 읽습니다.", "The server must allow range requests and CORS (otherwise download it and upload). Lat/lon (EPSG:4326) files are read for the view only; projected files are read whole, reduced.")}</p>
+        </details>
+        <hr><label>${LL("파일 올리기: GeoTIFF(.tif), ASCII 격자(.asc), SRTM(.hgt), 이들을 담은 .zip", "Upload: GeoTIFF (.tif), ASCII grid (.asc), SRTM (.hgt), or a .zip of them")}</label>
+        <input type="file" id="gd-file" accept=".tif,.tiff,.asc,.hgt,.txt,.zip" multiple>
         <div class="row2"><div><label>${LL("종류", "Kind")}</label><select id="gd-kind">${opt("dem", "DEM", true)}${opt("value", LL("기후·환경 변수", "climate / environment"))}</select></div>
         <div><label>${LL("좌표계", "CRS")}</label><select id="gd-epsg">${opt("auto", LL("파일에서 읽기", "from file"), true)}${opt("4326", "WGS84 (EPSG:4326)")}${opt("5186", "Korea 2000 중부 (5186)")}${opt("5185", "Korea 2000 서부 (5185)")}${opt("5187", "Korea 2000 동부 (5187)")}${opt("5188", "Korea 2000 동해 (5188)")}${opt("5179", "UTM-K (5179)")}${opt("5174", "Bessel 중부 (5174)")}${opt("32652", "UTM 52N (32652)")}${opt("3857", "Web Mercator (3857)")}</select></div></div>
         <div class="row2"><div><label>${LL("레이어 묶음(시기)", "Group (period)")}</label><input id="gd-group" placeholder="${LL("예: 현재, MH, LGM", "e.g. present, MH, LGM")}"></div><div><label>${LL("이름(비우면 파일명)", "Name (file name if empty)")}</label><input id="gd-name" placeholder="bio1"></div></div>
@@ -374,6 +442,8 @@
           <li><b>${LL("국토지리정보원", "NGII (Korea)")}</b>: <a href="https://map.ngii.go.kr" target="_blank" rel="noopener">${LL("국토정보플랫폼", "National Geographic Information Platform")}</a> → ${LL("공간정보 다운로드 → 수치표고모델(DEM 5 m·90 m). 회원가입 후 받은 GeoTIFF·ASC를 올리고 좌표계(보통 EPSG:5186 중부원점, 5179 UTM-K)를 고르세요.", "download → digital elevation model (5 m, 90 m). Upload the GeoTIFF or ASC and choose its CRS (usually EPSG:5186 or 5179).")}</li>
           <li><b>NASA Earthdata</b>: <a href="https://search.earthdata.nasa.gov" target="_blank" rel="noopener">search.earthdata.nasa.gov</a> — ${LL("SRTMGL1(30 m), NASADEM, ASTER GDEM. Earthdata 로그인 후 .hgt 또는 GeoTIFF를 받아 올리세요.", "SRTMGL1 (30 m), NASADEM, ASTER GDEM. Log in, download .hgt or GeoTIFF and upload.")}</li>
           <li><b>Google Earth Engine</b>: ${LL("아래 스크립트를 code.earthengine.google.com에 붙여넣고 실행하면 지금 지도 범위의 SRTM DEM과 WorldClim 기후변수가 구글 드라이브로 GeoTIFF로 저장됩니다(GEE 계정 필요).", "Paste this script into code.earthengine.google.com: the SRTM DEM and WorldClim variables for the current view are exported to Google Drive as GeoTIFF (GEE account needed).")}
+            <div class="row2"><div><label>DEM</label><select id="gd-gee-dem">${opt("srtm", "SRTM GL1 v003 (30 m)", true)}${opt("nasadem", "NASADEM (30 m)")}${opt("cop", "Copernicus GLO-30 (DSM)")}</select></div>
+            <div><label>${LL("좌표계", "CRS")}</label><select id="gd-gee-crs">${opt("EPSG:5179", "UTM-K (5179)", true)}${opt("EPSG:4326", "WGS84 (4326)")}${opt("EPSG:5186", "5186")}</select></div></div>
             <textarea id="gd-gee" rows="7" readonly>${esc(gee)}</textarea><button type="button" class="btn tiny" id="gd-gee-copy">${LL("스크립트 복사", "Copy script")}</button></li>
           <li><b>PaleoClim (PCM)</b>: <a href="http://www.paleoclim.org" target="_blank" rel="noopener">paleoclim.org</a> — ${LL("고기후 모델(CCSM 등)로 만든 시기별 생물기후변수(bio1–bio19): 현재, 후기 홀로세(LH 4.2–0.3 ka), 중기 홀로세(MH 8.3–4.2 ka), 전기 홀로세(EH 11.7–8.3 ka), 영거드라이아스(YDS), 뵐링-알레뢰드(BA), 하인리히 1(HS1), 최종빙기 최성기(LGM) 등. 시기마다 같은 변수 이름(bio1 …)으로 올리고 '레이어 묶음'에 시기를 적으면 SDM을 그 시기로 투영할 수 있습니다.", "bioclimatic variables (bio1–bio19) from palaeoclimate models (CCSM etc.) for the present, Late, Middle and Early Holocene (LH, MH, EH), Younger Dryas (YDS), Bølling–Allerød (BA), Heinrich Stadial 1 (HS1) and LGM. Upload each period with the same variable names and its period as the group; SDM can then be projected to it.")}</li></ul></details>`, true) +
       sec("gp-terrain", LL("② 지형 분석 · 등고선 · 보행 권역 · 가시권", "② Terrain, contours, catchments, viewsheds"), `
@@ -432,14 +502,67 @@
   }
   function geeScript() {
     const b = G.map ? G.map.getBounds() : L.latLngBounds([35.1, 128.6], [35.4, 129.0]);
-    const f = (x) => x.toFixed(4);
-    return `// Archaeo-Science Workbench: export DEM and climate layers for the current map view
+    const f = (x) => x.toFixed(4), crs = val("gd-gee-crs") || "EPSG:5179", which = val("gd-gee-dem") || "srtm";
+    const D = { srtm: ["ee.Image('USGS/SRTMGL1_003').select('elevation')", "dem_srtm30"], nasadem: ["ee.Image('NASA/NASADEM_HGT/001').select('elevation')", "dem_nasadem30"],
+      cop: ["ee.ImageCollection('COPERNICUS/DEM/GLO30').select('DEM').filterBounds(region).mosaic()", "dsm_copernicus30"] }[which];
+    const tag = crs.replace(":", "");
+    return `// Archaeo-Science Workbench: export a DEM and climate layers for the current map view (GeoTIFF to Google Drive)
 var region = ee.Geometry.Rectangle([${f(b.getWest())}, ${f(b.getSouth())}, ${f(b.getEast())}, ${f(b.getNorth())}]);
-var dem = ee.Image('USGS/SRTMGL1_003').clip(region);
-Export.image.toDrive({image: dem, description: 'dem_srtm30', region: region, scale: 30, crs: 'EPSG:4326', fileFormat: 'GeoTIFF', maxPixels: 1e9});
+var dem = ${D[0]}.clip(region);
+Export.image.toDrive({image: dem, description: '${D[1]}_${tag}', region: region, scale: 30, crs: '${crs}', fileFormat: 'GeoTIFF', maxPixels: 1e10});
+// WorldClim V1 (1.4) is the version in the Earth Engine catalogue; WorldClim 2.1 is downloaded from worldclim.org
 var bio = ee.Image('WORLDCLIM/V1/BIO').select(['bio01', 'bio12', 'bio04', 'bio15']).clip(region);
-Export.image.toDrive({image: bio, description: 'worldclim_bio', region: region, scale: 1000, crs: 'EPSG:4326', fileFormat: 'GeoTIFF'});
+Export.image.toDrive({image: bio, description: 'worldclim14_bio_${tag}', region: region, scale: 1000, crs: '${crs}', fileFormat: 'GeoTIFF'});
 Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
+  }
+  function viewTiles() {   // 1° tiles that touch the current view (SW corners)
+    const b = G.map.getBounds(), out = [];
+    for (let la = Math.floor(b.getSouth()); la < Math.ceil(b.getNorth()); la++) for (let lo = Math.floor(b.getWest()); lo < Math.ceil(b.getEast()); lo++) out.push([la, lo]);
+    return out.slice(0, 12);
+  }
+  const ns = (la) => (la >= 0 ? "N" : "S") + String(Math.abs(la)).padStart(2, "0"), ew = (lo) => (lo >= 0 ? "E" : "W") + String(Math.abs(lo)).padStart(3, "0");
+  function copLinks() {
+    initMap();
+    const t = viewTiles().map(([la, lo]) => { const n = `Copernicus_DSM_COG_10_${ns(la)}_00_${ew(lo)}_00_DEM`; return `<li><a href="https://copernicus-dem-30m.s3.amazonaws.com/${n}/${n}.tif" download>${n}.tif</a></li>`; });
+    $("#gd-links").innerHTML = `<p>${LL("Copernicus GLO-30 (ESA, 지표면 DSM, 1 arc-second). 서버가 웹 페이지의 직접 읽기를 허용하지 않아 파일로 받습니다(타일당 수십 MB). 받은 .tif를 올리세요. 바다 타일은 없을 수 있습니다.", "Copernicus GLO-30 (ESA, surface model DSM, 1 arc-second). The server does not allow direct reading from web pages, so download the files (tens of MB each) and upload them. Sea tiles may not exist.")}</p><ul>${t.join("")}</ul>
+      <p class="muted">© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA.</p>`;
+  }
+  function nasaLinks() {
+    initMap();
+    const b = G.map.getBounds(), bb = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((x) => x.toFixed(3)).join(",");
+    const names = viewTiles().map(([la, lo]) => ns(la) + ew(lo));
+    $("#gd-links").innerHTML = `<p>${LL("NASA Earthdata 로그인이 필요해 파일로 받습니다. 아래 검색 화면에서 지금 지도 범위가 걸린 타일을 받아 .hgt(.zip) 그대로 올리세요.", "NASA Earthdata needs a login, so download the files: the searches below are set to the current view; upload the .hgt (.zip) as is.")}</p>
+      <ul><li><a href="https://search.earthdata.nasa.gov/search?q=SRTMGL1&sb=${bb}" target="_blank" rel="noopener">SRTMGL1 v003 (30 m)</a></li><li><a href="https://search.earthdata.nasa.gov/search?q=NASADEM_HGT&sb=${bb}" target="_blank" rel="noopener">NASADEM_HGT v001 (30 m)</a></li></ul>
+      <p>${LL("필요한 타일", "Tiles needed")}: ${names.join(", ")}</p>`;
+  }
+  async function openTopo(btn) {
+    initMap();
+    const key = val("gd-otkey").trim();
+    if (!key) { toast(LL("OpenTopography API 키를 넣으세요 (opentopography.org 가입 후 무료 발급).", "Enter an OpenTopography API key (free after registering at opentopography.org).")); return; }
+    const b = G.map.getBounds(), type = val("gd-ottype");
+    const url = `https://portal.opentopography.org/API/globaldem?demtype=${type}&south=${b.getSouth().toFixed(5)}&north=${b.getNorth().toFixed(5)}&west=${b.getWest().toFixed(5)}&east=${b.getEast().toFixed(5)}&outputFormat=GTiff&API_Key=${encodeURIComponent(key)}`;
+    busy(btn, true, LL("받는 중…", "Downloading…"));
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`OpenTopography ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      await loadFile(new File([await r.arrayBuffer()], `opentopo_${type}.tif`));
+    } catch (err) {   // CORS or network: let the browser download it instead
+      toast(LL(`바로 읽지 못했습니다 (${err.message}). 새 탭에서 받은 .tif를 올리세요.`, `Could not read it directly (${err.message}). Upload the .tif the new tab downloads.`));
+      window.open(url, "_blank", "noopener");
+    }
+    busy(btn, false);
+  }
+  async function loadUrl(btn) {
+    initMap();
+    const url = val("gd-url").trim();
+    if (!/^https:\/\//.test(url)) { toast(LL("https:// 로 시작하는 주소를 넣으세요.", "Enter an https:// address.")); return; }
+    busy(btn, true, LL("읽는 중…", "Reading…"));
+    try {
+      const GT = await loadGeoTIFF();
+      const tiff = await GT.fromUrl(url, { allowFullFile: false });
+      await readTiff(tiff, url.split("/").pop().replace(/\.[^.]+$/, "").slice(0, 60), true);
+    } catch (err) { toast(LL(`읽지 못했습니다: ${err.message}. 서버가 CORS를 허용하지 않으면 주소로 받아 올리세요.`, `Could not read it: ${err.message}. If the server does not allow CORS, download and upload it.`)); status(err.message); }
+    busy(btn, false);
   }
   function refreshRasterLists() {
     const rs = Object.values(G.rasters);
@@ -471,6 +594,8 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
   function wirePanels() {
     const click = (id, fn) => { const b = document.getElementById(id); if (b) b.addEventListener("click", () => fn(b)); };
     click("gd-fetch", fetchTerrain);
+    click("gd-cop", copLinks); click("gd-nasa", nasaLinks); click("gd-ot", openTopo); click("gd-urlgo", loadUrl);
+    ["gd-gee-dem", "gd-gee-crs"].forEach((id) => $("#" + id) && $("#" + id).addEventListener("change", () => { $("#gd-gee").value = geeScript(); }));
     $("#gd-file").addEventListener("change", (e) => { const fs = [...e.target.files]; e.target.value = ""; (async () => { for (const f of fs) await loadFile(f); })(); });
     click("gd-iso", importIso);
     click("gd-gee-copy", () => { navigator.clipboard.writeText(geeScript()).then(() => toast(LL("복사했습니다.", "Copied."))).catch((e) => toast(e.message)); });
@@ -560,6 +685,39 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
     if (window.GeoTIFF) return Promise.resolve(window.GeoTIFF);
     return geotiffLib || (geotiffLib = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"; s.onload = () => res(window.GeoTIFF); s.onerror = () => { geotiffLib = null; rej(new Error("geotiff.js could not be loaded")); }; document.head.appendChild(s); }));
   }
+  async function readTiff(tiff, base, viewOnly) {
+    // GeoTIFF / COG -> raster store. viewOnly: a lat/lon file read for the map view only (remote COGs)
+    const kind = val("gd-kind"), group = val("gd-group").trim();
+    let epsg = val("gd-epsg");
+    const common = { kind, group, mask_sea: kind === "dem" && on("gd-sea"), unit: kind === "dem" ? "m" : "" };
+    const needProj = (e) => e && !["4326", "3857", "auto"].includes(String(e));
+    const img = await tiff.getImage();
+    const [xmin, ymin, xmax, ymax] = img.getBoundingBox();
+    const gk = img.getGeoKeys() || {};
+    if (epsg === "auto") epsg = String(gk.ProjectedCSTypeGeoKey || gk.GeographicTypeGeoKey || 4326);
+    if (+epsg === 32767 || !+epsg) throw new Error(LL("좌표계를 읽지 못했습니다. '좌표계'에서 직접 고르세요.", "Unknown CRS: choose it under 'CRS'."));
+    if (needProj(epsg)) await W().PY.ensure(["pyproj"]);
+    const w = img.getWidth(), h = img.getHeight();
+    let bx = [xmin, ymin, xmax, ymax];
+    if (viewOnly && +epsg === 4326) {     // only the part under the map
+      const b = G.map.getBounds();
+      bx = [Math.max(xmin, b.getWest()), Math.max(ymin, b.getSouth()), Math.min(xmax, b.getEast()), Math.min(ymax, b.getNorth())];
+      if (bx[2] <= bx[0] || bx[3] <= bx[1]) throw new Error(LL("지도 범위가 파일 범위 밖입니다.", "The map view is outside the file."));
+    }
+    const fw = w * (bx[2] - bx[0]) / (xmax - xmin), fh = h * (bx[3] - bx[1]) / (ymax - ymin);
+    const scale = Math.min(1, Math.sqrt(4e6 / (fw * fh)));
+    const w2 = Math.max(2, Math.round(fw * scale)), h2 = Math.max(2, Math.round(fh * scale));
+    // a remote file is read through the tiff (it picks a matching overview); a local file through its full image
+    const bands = viewOnly ? await tiff.readRasters({ bbox: bx, width: w2, height: h2, resampleMethod: "bilinear" })
+      : await img.readRasters(scale < 1 ? { width: w2, height: h2, resampleMethod: "bilinear" } : {});
+    const nod = img.getGDALNoData();
+    for (let k = 0; k < bands.length; k++) {
+      const arr = Float32Array.from(bands[k]);
+      const name = bands.length > 1 ? `${base}_b${k + 1}` : base;
+      const out = await gisCall("load", Object.assign({ format: "array", nrows: h2, ncols: w2, epsg: +epsg, x_left: bx[0], y_top: bx[3], dx: (bx[2] - bx[0]) / w2, dy: (bx[3] - bx[1]) / h2, nodata: nod, name, key: "f" + Date.now() + "_" + k }, common), { z: arr });
+      registerRaster(out.info, out.layer, k === 0);
+    }
+  }
   async function loadFile(file) {
     initMap();
     const kind = val("gd-kind"), group = val("gd-group").trim(), base = (val("gd-name").trim() || file.name.replace(/\.[^.]+$/, ""));
@@ -585,26 +743,15 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
         const cell = step / (n - 1);
         const out = await gisCall("load", Object.assign({ format: "array", nrows: nn, ncols: nn, epsg: 4326, x_left: lo - cell / 2, y_top: la + 1 + cell / 2, dx: cell, dy: cell, name: base, key: "f" + Date.now() }, common), { z: arr });
         registerRaster(out.info, out.layer, true);
+      } else if (ext === "zip") {
+        const JSZip = await window.WBReport.loadJSZip(), zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const inner = Object.values(zip.files).filter((f) => !f.dir && /\.(tif|tiff|hgt|asc)$/i.test(f.name));
+        if (!inner.length) throw new Error(LL("ZIP 안에 .tif, .hgt, .asc가 없습니다.", "No .tif, .hgt or .asc inside the ZIP."));
+        for (const f of inner) await loadFile(new File([await f.async("arraybuffer")], f.name.split("/").pop()));
+        return;
       } else {
         const GT = await loadGeoTIFF();
-        const tiff = await GT.fromArrayBuffer(await file.arrayBuffer());
-        const img = await tiff.getImage();
-        const [xmin, ymin, xmax, ymax] = img.getBoundingBox();
-        const gk = img.getGeoKeys() || {};
-        if (epsg === "auto") epsg = String(gk.ProjectedCSTypeGeoKey || gk.GeographicTypeGeoKey || 4326);
-        if (+epsg === 32767 || !+epsg) throw new Error(LL("좌표계를 읽지 못했습니다. '좌표계'에서 직접 고르세요.", "Unknown CRS: choose it under 'CRS'."));
-        if (needProj(epsg)) await W().PY.ensure(["pyproj"]);
-        let w = img.getWidth(), h = img.getHeight();
-        const scale = Math.min(1, Math.sqrt(4e6 / (w * h)));
-        const w2 = Math.max(2, Math.round(w * scale)), h2 = Math.max(2, Math.round(h * scale));
-        const bands = await img.readRasters(scale < 1 ? { width: w2, height: h2, resampleMethod: "bilinear" } : {});
-        const nod = img.getGDALNoData();
-        for (let k = 0; k < bands.length; k++) {
-          const arr = Float32Array.from(bands[k]);
-          const name = bands.length > 1 ? `${base}_b${k + 1}` : base;
-          const out = await gisCall("load", Object.assign({ format: "array", nrows: h2, ncols: w2, epsg: +epsg, x_left: xmin, y_top: ymax, dx: (xmax - xmin) / w2, dy: (ymax - ymin) / h2, nodata: nod, name, key: "f" + Date.now() + "_" + k }, common), { z: arr });
-          registerRaster(out.info, out.layer, k === 0);
-        }
+        await readTiff(await GT.fromArrayBuffer(await file.arrayBuffer()), base, false);
       }
       const r = Object.values(G.rasters).slice(-1)[0];
       if (r && r.bounds) G.map.fitBounds(r.bounds);

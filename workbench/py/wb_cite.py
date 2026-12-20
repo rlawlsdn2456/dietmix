@@ -13,7 +13,7 @@ The workbench contains no code of either program: both model structures are re-i
 
 from __future__ import annotations
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 URL = "https://rlawlsdn2456.github.io/dietmix/workbench/"
 
 REFS = {
@@ -57,7 +57,7 @@ REFS = {
     "bowen": "Bowen GJ (2010) Isoscapes: spatial pattern in isotopic biogeochemistry. Annual Review of Earth and Planetary Sciences 38:161–187.",
     "west": "West JB, Bowen GJ, Dawson TE, Tu KP (eds) (2010) Isoscapes: Understanding Movement, Pattern, and Process on Earth through Isotope Mapping. Springer.",
     "bataille": "Bataille CP, Crowley BE, Wooller MJ, Bowen GJ (2020) Advances in global bioavailable strontium isoscapes. Palaeogeography, Palaeoclimatology, Palaeoecology 555:109849.",
-    "coplen": "Coplen TB, Kendall C, Hopple J (1983) Comparison of stable isotope reference samples. Nature 302:236–238.",
+    "brand2014": "Brand WA, Coplen TB, Vogl J, Rosner M, Prohaska T (2014) Assessment of international reference materials for isotope-ratio analysis (IUPAC Technical Report). Pure and Applied Chemistry 86:425–467. doi:10.1515/pac-2013-1023",
     "chenery": "Chenery CA, Pashley V, Lamb AL, Sloane HJ, Evans JA (2012) The oxygen isotope relationship between the phosphate and structural carbonate fractions of human bioapatite. Rapid Communications in Mass Spectrometry 26:309–319.",
     "daux": "Daux V, Lécuyer C, Héran M-A, et al. (2008) Oxygen isotope fractionation between human phosphate and water revisited. Journal of Human Evolution 55:1138–1147.",
     "naturalearth": "Natural Earth. Free vector and raster map data, naturalearthdata.com (public domain): land mask and locator maps.",
@@ -215,7 +215,7 @@ def for_isoscape(opts, out, lang):
     keys += ["moran"]
     conv = str((opts or {}).get("convert", "") or "")
     if conv in ("carb_vsmow", "carb_dw"):
-        keys += ["coplen"]
+        keys += ["brand2014"]
     if conv == "carb_dw":
         keys += ["chenery"]
     if conv == "phos_dw":
@@ -300,7 +300,7 @@ def catalogue(lang="ko"):
         (("MaxEnt·분포 모형 — 반드시 인용", "MaxEnt and distribution models — must be cited"), ["maxent2006", "maxent2008", "maxent2017", "maxent_tutorial", "maxent_software", "fithian", "renner", "elith2011", "merow", "fielding", "liu", "roberts", "elith2010", "dormann", "mccullagh", "breiman"]),
         (("방사성탄소 보정·SPD", "Radiocarbon calibration and SPD"), ["intcal20", "marine20", "bronkramsey", "shennan", "timpson", "crema2016", "crema2021"]),
         (("통계·동위원소", "Statistics and isotopes"), ["shapiro", "levene", "welch", "kruskal", "mannwhitney", "gameshowell", "dunn", "holm", "cohen", "cramer", "pca", "siber", "layman", "tukey", "deniro", "ambrose", "vanklinken", "leethorp", "craig", "dansgaard", "oleary"]),
-        (("아이소스케이프", "Isoscapes"), ["bowen", "west", "matheron", "cressie", "shepard", "moran", "bataille", "coplen", "chenery", "daux"]),
+        (("아이소스케이프", "Isoscapes"), ["bowen", "west", "matheron", "cressie", "shepard", "moran", "bataille", "brand2014", "chenery", "daux"]),
         (("지형·공간통계", "Terrain and spatial statistics"), ["horn", "weiss", "riley", "tobler", "dijkstra", "wheatley", "conolly", "clarkevans", "ripley", "besag", "lefever", "silverman", "scott", "getisord", "ordgetis", "ks", "rayleigh", "barnes", "ocallaghan", "beven"]),
         (("자료원", "Data sources"), ["terraintiles", "srtm", "osm", "naturalearth", "paleoclim", "worldclim", "chelsa", "chelsatrace"]),
     ]
