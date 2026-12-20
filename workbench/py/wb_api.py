@@ -38,6 +38,9 @@ def call(name: str, payload: str, bufs=None) -> str:
         elif name == "gis":
             import wb_gis
             out = wb_gis.run(args.get("op", ""), args, bufs)
+        elif name == "forms":
+            import wb_forms
+            out = wb_forms.run(args, args.get("lang", "ko"))
         elif name == "citations":
             import wb_cite
             out = wb_cite.catalogue(args.get("lang", "ko"))

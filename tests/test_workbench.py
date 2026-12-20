@@ -522,6 +522,89 @@ class RasterExportTests(unittest.TestCase):
             self.assertAlmostEqual(sx, sy)
 
 
+class FormTests(unittest.TestCase):
+    """Data forms S00/T01–T13: the synthetic set passes; broken copies are caught; conversion to the tabs and ChronoScape."""
+
+    @classmethod
+    def setUpClass(cls):
+        import wb_forms
+        cls.F = wb_forms
+        cls.tables = wb_forms.read_paths([os.path.join(ROOT, "workbench", "examples", "forms_SYNTHETIC.zip")])
+
+    def forms(self, edit=None):
+        import copy
+        t = copy.deepcopy(self.tables)
+        if edit:
+            edit(t)
+        return self.F.load(t)
+
+    def problems(self, edit):
+        p = self.F.validate(self.forms(edit), "en")
+        return p[p["level"].isin(["error", "warning"])]
+
+    @staticmethod
+    def set_cell(t, form, field, row, value):
+        name = next(n for n in t if n.startswith(form))
+        j = t[name][0].index(field)
+        t[name][row][j] = value
+
+    def test_synthetic_forms_pass(self):
+        f = self.forms()
+        self.assertEqual(sorted(f), ["S00"] + [f"T{i:02d}" for i in range(1, 14)])
+        p = self.F.validate(f, "en")
+        self.assertEqual(int((p["level"] == "error").sum()), 0, p[p["level"] == "error"].to_string())
+        self.assertEqual(int((p["level"] == "warning").sum()), 0)
+
+    def test_broken_forms_are_caught(self):
+        cases = [
+            (lambda t: self.set_cell(t, "T01", "period", 1, "가야"), "T01", "period", "code list"),
+            (lambda t: self.set_cell(t, "T02", "site_code", 1, "ZZZ"), "T02", "site_code", "not found in T01"),
+            (lambda t: self.set_cell(t, "T05", "Sr8786", 1, "NA"), "T05", "Sr8786", "blank"),
+            (lambda t: self.set_cell(t, "T03", "d18O_VSMOW", 1, "99"), "T03", "d18O_VSMOW", "recomputed"),
+            (lambda t: self.set_cell(t, "T13", "weight_A", 1, "0.9"), "T13", "weight_A", "sum to 1"),
+            (lambda t: self.set_cell(t, "T09", "occ_id", 2, "OCC-0001"), "T09", "occ_id", "duplicate"),
+            (lambda t: self.set_cell(t, "T05", "lat", 1, "40.2"), "T05", "lat", "out of range"),
+            (lambda t: self.set_cell(t, "S00", "download_date", 1, "20/12/2026"), "S00", "download_date", "YYYY-MM-DD"),
+            (lambda t: self.set_cell(t, "T04", "C_pct", 1, "60"), "T04", "CN_atomic", "C:N"),
+            (lambda t: (self.set_cell(t, "T07", "include", 2, "Y")), "T07", "conv_eq", "undecided"),
+        ]
+        for edit, form, field, text in cases:
+            p = self.problems(edit)
+            hit = p[(p["form"] == form) & (p["field"].str.contains(field.split("+")[0])) & (p["message"].str.contains(text))]
+            self.assertTrue(len(hit), f"{form}.{field}: expected '{text}'\n{p.to_string()}")
+
+    def test_missing_required_column_and_header_identification(self):
+        def drop(t):
+            name = next(n for n in t if n.startswith("T01"))
+            j = t[name][0].index("lat")
+            t[name] = [r[:j] + r[j + 1:] for r in t[name]]
+        p = self.problems(drop)
+        self.assertTrue(((p["form"] == "T01") & (p["field"] == "lat") & p["message"].str.contains("required column")).any())
+        t = {"my_sites.csv": next(v for k, v in self.tables.items() if k.startswith("T01"))}   # no form code in the name
+        self.assertEqual(list(self.F.load(t)), ["T01"])
+
+    def test_conversion(self):
+        f = self.forms()
+        cs, notes = self.F.to_chronoscape(f, True)
+        self.assertEqual(len(cs["개체"]), 12)
+        self.assertIn("87Sr/86Sr", cs["개체"].columns)
+        self.assertNotIn("d18O", cs["개체"].columns)                        # T07 d18O rows are undecided (include = N)
+        self.assertEqual(len(cs["기준_Sr"]), 50)                             # validation rows stay out of the isoscape
+        seq = cs["법랑질_순차"]
+        first = seq[seq["ID"] == "SYA-E-001"].sort_values("위치(mm)")
+        self.assertTrue((np.diff(first["dist_ERJ_mm"].values) < 0).all())    # formation order runs from the occlusal end
+        self.assertAlmostEqual(first["d18O_탄산염VSMOW"].iloc[0], round(1.03092 * first["d18O_VPDB"].iloc[0] + 30.92, 2))
+        st = dict((r[0], r[1]) for r in cs["설정"].values.tolist() if r[0] in ("내보내기좌표계", "가상자료"))
+        self.assertEqual(st, {"내보내기좌표계": "EPSG:5179", "가상자료": "예"})
+        wb = self.F.to_workbench(f)
+        self.assertEqual(len(wb["iso"]["rows"]), 70)
+        self.assertEqual(dict((r[0], r[1]) for r in wb["sdm"]["설정"][1:])["특성"], "lqh")
+        self.assertEqual([self.F.sdm_features(n) for n in (5, 12, 40, 120)], ["l", "lq", "lqh", "lqph"])
+        res = self.F.run({"tables": self.tables, "lang": "en"}, "en")
+        import json
+        json.dumps(res)                                                       # the worker sends it as JSON
+
+
 class CitationTests(unittest.TestCase):
     def test_every_key_resolves_and_reference_file_is_current(self):
         import wb_cite

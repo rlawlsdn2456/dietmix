@@ -1,0 +1,19 @@
+﻿specimen_id,isotope,measured,measured_scale,analytical_sd,summary,conv_eq,converted_value,conv_sd,include,notes
+SYA-E-001,Sr8786,0.71103,ratio,1e-05,법랑질 전체(bulk),none,0.71103,0.0003,Y,SYNTHETIC
+SYA-E-001,d18O,-5.71,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전
+SYA-E-002,Sr8786,0.71101,ratio,1e-05,법랑질 전체(bulk),none,0.71101,0.0003,Y,SYNTHETIC
+SYA-E-002,d18O,-6.08,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전
+SYA-E-003,Sr8786,0.71061,ratio,1e-05,법랑질 전체(bulk),none,0.71061,0.0003,Y,SYNTHETIC
+SYA-E-003,d18O,-5.92,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전
+SYB-E-001,Sr8786,0.70982,ratio,1e-05,법랑질 전체(bulk),none,0.70982,0.0003,Y,SYNTHETIC
+SYB-E-001,d18O,-5.56,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전
+SYB-E-002,Sr8786,0.7095,ratio,1e-05,법랑질 전체(bulk),none,0.7095,0.0003,Y,SYNTHETIC
+SYB-E-002,d18O,-5.16,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전
+SYB-E-003,Sr8786,0.70903,ratio,1e-05,법랑질 전체(bulk),none,0.70903,0.0003,Y,SYNTHETIC
+SYB-E-003,d18O,-5.08,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전
+SYC-E-001,Sr8786,0.71044,ratio,1e-05,법랑질 전체(bulk),none,0.71044,0.0003,Y,SYNTHETIC
+SYC-E-001,d18O,-6.31,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전
+SYC-E-002,Sr8786,0.70992,ratio,1e-05,법랑질 전체(bulk),none,0.70992,0.0003,Y,SYNTHETIC
+SYC-E-002,d18O,-6.25,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전
+SYC-E-003,Sr8786,0.71028,ratio,1e-05,법랑질 전체(bulk),none,0.71028,0.0003,Y,SYNTHETIC
+SYC-E-003,d18O,-5.81,VPDB,0.06,순차 평균,미정,,,N,종별 변환식 결정 전

@@ -1,0 +1,3 @@
+﻿slice_id,time_bp,from_bp,to_bp,dataset,model,variable,unit,scale_offset,delta_type,baseline,file_name,source_id,CE
+S1700,1700,1900,1400,CHELSA-TraCE21k,,tas,°C,x 0.1 − 273.15,additive,CHELSA 1981–2010,SYNTHETIC_tas_-17.tif,SRC02,250
+S1700,1700,1900,1400,CHELSA-TraCE21k,,pr,mm,x 0.1,ratio,CHELSA 1981–2010,SYNTHETIC_pr_-17.tif,SRC02,250

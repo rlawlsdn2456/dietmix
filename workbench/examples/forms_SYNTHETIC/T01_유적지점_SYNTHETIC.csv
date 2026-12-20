@@ -1,0 +1,4 @@
+﻿site_code,site_name,sigungu,period,date_from_BP,date_to_BP,lon,lat,coord_source,coord_unc_m,elev_m,site_type,report_ref,notes,CE_from,coord_check
+SYA,가상유적 A (김해 일대),김해시,가야 전기,1900,1650,128.881,35.233,추정,250,14.8,패총,,SYNTHETIC,50,OK
+SYB,가상유적 B (함안 일대),함안군,가야 후기,1650,1400,128.406,35.272,추정,250,21.1,주거지,,SYNTHETIC,300,OK
+SYC,가상유적 C (창원 일대),창원시,원삼국 후기,2100,1900,128.65,35.16,추정,250,9.3,패총,,SYNTHETIC,-150,OK

@@ -1,0 +1,4 @@
+﻿source_id,name,url,version,download_date,license,citation_doi,format,crs,resolution,scale_offset,files,terms_notes
+SRC01,가상 물 동위원소 자료,https://example.org/synthetic,SYNTHETIC,2026-12-20,미상,,CSV,EPSG:4326,,,T06,가상 자료
+SRC02,CHELSA-TraCE21k (예시 항목),https://chelsa-climate.org,1.0,2026-12-20,CC BY,10.5194/cp-19-439-2023,GeoTIFF,EPSG:4326,30 arcsec,x 0.1,*_-17.tif,가상 파일 이름
+SRC03,가상 DEM·지질,https://example.org/synthetic,SYNTHETIC,2026-12-20,미상,,GeoTIFF,EPSG:5186,30 m,,SYNTHETIC_*.tif,가상 자료

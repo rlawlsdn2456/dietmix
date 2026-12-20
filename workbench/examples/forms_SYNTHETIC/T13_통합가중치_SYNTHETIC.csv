@@ -1,0 +1,4 @@
+﻿layer_id,recipe,file_name,meaning,normalization,weight_A,weight_B,weight_C,notes
+I1,R4,SYNTHETIC_assign.tif,할당 확률,sum1,0.5,0.34,0.6,
+I2,R6,SYNTHETIC_sdm.tif,서식 적합도,minmax,0.3,0.33,0.2,
+I3,R7,SYNTHETIC_catch.tif,4시간 집수역,minmax,0.2,0.33,0.2,

@@ -1,0 +1,3 @@
+﻿run_id,site_code,dem_file,dem_res_m,algorithm,walk_coeff,lambda,barrier,coast_scenario,time_limit_h,output_file,area_km2,time_limit_s
+RUN01,SYA,SYNTHETIC_dem_5179.tif (DSM),30,r.walk,"0.72,6.0,1.9998,-1.9998",1,바다,현재,2,SYNTHETIC_SYA_2h.tif,,7200
+RUN02,SYA,SYNTHETIC_dem_5179.tif (DSM),30,r.walk,"0.72,6.0,1.9998,-1.9998",1,바다,현재,4,SYNTHETIC_SYA_4h.tif,,14400

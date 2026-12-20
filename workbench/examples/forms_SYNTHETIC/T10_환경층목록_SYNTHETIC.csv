@@ -1,0 +1,4 @@
+﻿layer_id,variable,description,source_id,unit,layer_type,orig_res,orig_crs,target_res_m,resample,nodata,time,file_name,r_max_with,keep
+L01,elev,고도,SRC03,m,continuous,30 m,EPSG:4326,30,bilinear,-9999,현재,SYNTHETIC_elev_5179.tif,,Y
+L02,bio1,연평균기온,SRC02,°C,continuous,1 km,EPSG:4326,1000,bilinear,-9999,현재,SYNTHETIC_bio1_5179.tif,,Y
+L03,geology,지질,SRC03,코드,categorical,"1:250,000",EPSG:5186,1000,near,-9999,현재,SYNTHETIC_geol_5179.tif,,Y

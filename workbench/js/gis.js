@@ -401,6 +401,46 @@
     if (kind === "structure" || kind === "init") refreshFieldSelects();
     redrawPoints(); renderLayerPanel();
   }
+  // ------------------------------------------------------------------ data forms S00 / T01–T13 (py/wb_forms.py)
+  async function formTables(files) {
+    const tables = {};
+    const sheetRows = (wb, base) => { for (const n of wb.SheetNames) tables[`${base}:${n}`] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true }); };
+    for (const f of files) {
+      const low = f.name.toLowerCase(), base = f.name.replace(/\.[^.]+$/, "");
+      if (low.endsWith(".zip")) {
+        const JSZip = await window.WBReport.loadJSZip(), zip = await JSZip.loadAsync(await f.arrayBuffer());
+        const inner = Object.values(zip.files).filter((x) => !x.dir && /\.(csv|xlsx|xls)$/i.test(x.name) && !/(^|\/)(\.|~\$)/.test(x.name));
+        Object.assign(tables, await formTables(await Promise.all(inner.map(async (x) => new File([await x.async("arraybuffer")], x.name.split("/").pop())))));
+      } else if (low.endsWith(".csv")) {
+        const text = (await f.text()).replace(/^\ufeff/, "");
+        const wb = XLSX.read(text, { type: "string", raw: true });
+        tables[base] = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: true });
+      } else if (/\.xlsx?$/.test(low)) sheetRows(XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: false }), base);
+    }
+    return tables;
+  }
+  async function importForms(files) {
+    initMap();
+    const btn = $("#gf-example"); busy(btn, true, LL("점검 중…", "Checking…"));
+    try {
+      const tables = await formTables(files);
+      const synthetic = files.some((f) => /SYNTHETIC|가상/i.test(f.name));
+      const res = await W().PY.run("forms", { tables, lang: LANG.cur, synthetic });
+      showResult("forms", LL("자료 양식 점검", "Data form check"), res, [[LL("파일", "Files"), files.map((f) => f.name).join(", ")]]);
+      if (res.gis) { G.ed.setData(res.gis.cols, res.gis.rows); zoomToPoints(); }
+      if (res.iso && W().iso && W().iso.ed) W().iso.ed.setData(res.iso.cols, res.iso.rows);
+      if (res.sdm && window.WBSDM) {
+        const wb = XLSX.utils.book_new();
+        for (const [n, aoa] of Object.entries(res.sdm)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), n);
+        await window.WBSDM.loadBook(synthetic ? "SYNTHETIC_forms_SDM.xlsx" : "forms_SDM.xlsx", XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+      }
+      G.formsCS = res.chronoscape || null; G.formsSynthetic = synthetic;
+      if ($("#gf-cs")) $("#gf-cs").disabled = !G.formsCS;
+      toast((res.summary && res.summary.findings && res.summary.findings[0]) || LL("가져왔습니다.", "Imported."));
+    } catch (e) { toast(e.message); status(e.message); }
+    busy(btn, false);
+  }
+
   function zoomToPoints() {
     const pts = pointRows(); if (!pts.length || !G.map) return;
     G.map.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lon])).pad(0.25), { maxZoom: 13 });
@@ -413,6 +453,10 @@
     const openIds = $$("#gis-panels details[open]").map((d) => d.id);
     const gee = geeScript();
     $("#gis-panels").innerHTML =
+      sec("gp-forms", LL("자료 양식 가져오기 (S00 · T01–T13)", "Import data forms (S00, T01–T13)"), `
+        <p class="small muted">${LL("양식 CSV 여러 개, 양식 엑셀, 또는 이들을 담은 ZIP을 올리면 필드 규격·코드표·QC 기준으로 점검하고, 개체(T02 + T01 좌표)는 이 표로, 기준시료(T05)는 아이소스케이프 탭으로, 출현점(T09 keep = Y)은 MaxEnt·SDM 작업대로 보냅니다. 데스크톱 ChronoScape용 프로젝트도 받을 수 있습니다.", "Upload the form CSVs, the form workbook or a ZIP: each form is checked against its field specification, code lists and QC rules; specimens (T02 at T01 sites) go to this table, baselines (T05) to the Isoscape tab, presences (T09 keep = Y) to the MaxEnt/SDM workbench. A project for the ChronoScape desktop program can be downloaded.")}</p>
+        <input type="file" id="gf-file" accept=".csv,.xlsx,.xls,.zip" multiple>
+        <div class="row2"><button type="button" class="btn tiny" id="gf-example">${LL("가상 양식 예제로 해 보기", "Try the synthetic forms")}</button><button type="button" class="btn tiny" id="gf-cs" disabled>${LL("ChronoScape 프로젝트(.xlsx)", "ChronoScape project (.xlsx)")}</button></div>`, false) +
       sec("gp-dem", LL("① DEM·환경 레이어 불러오기", "① Load DEM and environmental layers"), `
         <p class="small muted">${LL("지도를 원하는 범위로 옮긴 뒤 누르면 그 범위의 DEM을 받습니다 (AWS 지형 타일, SRTM 등 기반, 한국 약 30 m).", "Move the map to the area and click: the DEM for the view is downloaded (AWS terrain tiles, SRTM-based, about 30 m in Korea).")}</p>
         <div class="row2"><div><label>${LL("해상도", "Resolution")}</label><select id="gd-res">${opt("auto", LL("자동 (화면에 맞춤)", "auto (fit view)"), true)}${opt("30", "≈ 30 m")}${opt("60", "≈ 60 m")}${opt("120", "≈ 120 m")}${opt("250", "≈ 250 m")}</select></div>
@@ -594,6 +638,9 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
   function wirePanels() {
     const click = (id, fn) => { const b = document.getElementById(id); if (b) b.addEventListener("click", () => fn(b)); };
     click("gd-fetch", fetchTerrain);
+    $("#gf-file").addEventListener("change", (e) => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) importForms(fs); });
+    click("gf-example", async () => { try { const r = await fetch("examples/forms_SYNTHETIC.zip"); if (!r.ok) throw new Error(r.status); await importForms([new File([await r.arrayBuffer()], "forms_SYNTHETIC.zip")]); } catch (e) { toast(e.message); } });
+    click("gf-cs", () => { const cs = G.formsCS; if (!cs) return; const wb = XLSX.utils.book_new(); for (const [n, aoa] of Object.entries(cs)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), n.slice(0, 31)); XLSX.writeFile(wb, G.formsSynthetic ? "SYNTHETIC_chronoscape_project.xlsx" : "chronoscape_project.xlsx"); });
     click("gd-cop", copLinks); click("gd-nasa", nasaLinks); click("gd-ot", openTopo); click("gd-urlgo", loadUrl);
     ["gd-gee-dem", "gd-gee-crs"].forEach((id) => $("#" + id) && $("#" + id).addEventListener("change", () => { $("#gd-gee").value = geeScript(); }));
     $("#gd-file").addEventListener("change", (e) => { const fs = [...e.target.files]; e.target.value = ""; (async () => { for (const f of fs) await loadFile(f); })(); });

@@ -1,0 +1,13 @@
+﻿specimen_id,site_code,context,taxon,taxon_ko,element,jaw,side,wear_stage,age_class,sampling,crown_height_mm,paired_id,photo_id,storage,notes
+SYA-E-001,SYA,패각층 1,Bos taurus,소,M2,mand,L,c,성체,enamel_seq,45.3,SYA-D-001,P-SYA-E-001,,SYNTHETIC
+SYA-E-002,SYA,패각층 2,Sus scrofa,돼지,M2,mand,L,c,성체,enamel_seq,43.7,,P-SYA-E-002,,SYNTHETIC
+SYA-E-003,SYA,패각층 3,Cervus nippon,꽃사슴,M2,mand,L,c,성체,enamel_seq,39.0,,P-SYA-E-003,,SYNTHETIC
+SYA-D-001,SYA,패각층 1,Bos taurus,소,M1,mand,L,c,성체,dentine_seq,,SYA-E-001,,,SYNTHETIC
+SYB-E-001,SYB,패각층 1,Bos taurus,소,M2,mand,L,c,성체,enamel_seq,39.4,SYB-D-001,P-SYB-E-001,,SYNTHETIC
+SYB-E-002,SYB,패각층 2,Sus scrofa,돼지,M2,mand,L,c,성체,enamel_seq,51.8,,P-SYB-E-002,,SYNTHETIC
+SYB-E-003,SYB,패각층 3,Cervus nippon,꽃사슴,M2,mand,L,c,성체,enamel_seq,47.7,,P-SYB-E-003,,SYNTHETIC
+SYB-D-001,SYB,패각층 1,Bos taurus,소,M1,mand,L,c,성체,dentine_seq,,SYB-E-001,,,SYNTHETIC
+SYC-E-001,SYC,패각층 1,Bos taurus,소,M2,mand,L,c,성체,enamel_seq,44.3,SYC-D-001,P-SYC-E-001,,SYNTHETIC
+SYC-E-002,SYC,패각층 2,Sus scrofa,돼지,M2,mand,L,c,성체,enamel_seq,47.0,,P-SYC-E-002,,SYNTHETIC
+SYC-E-003,SYC,패각층 3,Cervus nippon,꽃사슴,M2,mand,L,c,성체,enamel_seq,41.8,,P-SYC-E-003,,SYNTHETIC
+SYC-D-001,SYC,패각층 1,Bos taurus,소,M1,mand,L,c,성체,dentine_seq,,SYC-E-001,,,SYNTHETIC
