@@ -1,5 +1,12 @@
 # Changelog
 
+## Workbench 0.10.0 (2026-12-20)
+
+- **External data** (GIS tab, `js/external.js`): Korea Heritage Service designated heritage from a weekly snapshot of its open API (`scripts/fetch_khs.py`, `.github/workflows/khs.yml` → `workbench/data/khs_heritage.json`), filtered by kind, province, name and map view, added to the site table or as a map layer; IsoArcH measurements by country from the public export API of explorer.isoarch.org, organic and mineral measures joined by sample, loaded into the Statistics, Isoscape or site table with the dataset DOIs and licences.
+- **Watersheds and streams** (GIS tab ②, `op_watershed`): priority-flood filling, D8 flow, upstream basin of each site outlet (snapped to the stream), stream network by upstream area, basin outlines and a table of total upstream area, own sub-basin area and relief.
+- **R**: the Statistics table goes to R (`/data/stats.csv`) and Python (`T["stats"]`); CSVs written to `/out` can be loaded into the Statistics tab; a ZIP for desktop R holds the same data and the script with relative paths.
+- **Layout templates**: a gallery (`workbench/layouts/index.json`: A4 landscape, A4 portrait report plate, A5 journal column) filled with the current map extent and charts, share links that carry the arrangement only (validated on opening), and a GitHub issue form to submit templates.
+
 ## Workbench 0.9.1 (2026-12-20)
 
 - **Isotopic niche**: Bayesian standard ellipse areas SEA_B (conjugate inverse-Wishart posterior of the covariance, 4000 draws; median and 95% interval, boxplot with SEAc marked) and pairwise P(A < B); Layman metrics (NR, CR, TA, CD, NND, SDNND) per group; a figure editor under the niche plot (group colours, ellipse level SEAc or 50–99% prediction, hull and points, axis limits and labels, title, legend, size) that redraws in the engine and updates the downloads.

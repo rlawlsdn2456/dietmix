@@ -1,6 +1,6 @@
 # 참고문헌 · References
 
-워크벤치 0.9.1이 쓰는 모형·프로그램·방법·자료의 문헌입니다. 이 파일은 `workbench/py/wb_cite.py`에서 자동으로 만듭니다(`python scripts/make_references.py`).
+워크벤치 0.10.0이 쓰는 모형·프로그램·방법·자료의 문헌입니다. 이 파일은 `workbench/py/wb_cite.py`에서 자동으로 만듭니다(`python scripts/make_references.py`).
 
 ## 인용 안내 · Citation notices
 
@@ -15,7 +15,7 @@
 
 ## 프로그램과 계산 라이브러리 · Software and libraries
 
-- Kim J (2026) Archaeo-Science Workbench (고고 자연과학 워크벤치), version 0.9.1. https://rlawlsdn2456.github.io/dietmix/workbench/ (source: https://github.com/rlawlsdn2456/dietmix). MIT License.
+- Kim J (2026) Archaeo-Science Workbench (고고 자연과학 워크벤치), version 0.10.0. https://rlawlsdn2456.github.io/dietmix/workbench/ (source: https://github.com/rlawlsdn2456/dietmix). MIT License.
 - The Pyodide development team (2021–) Pyodide: Python in the browser with WebAssembly. https://pyodide.org. doi:10.5281/zenodo.5156931.
 - Harris CR, Millman KJ, van der Walt SJ, et al. (2020) Array programming with NumPy. Nature 585:357–362.
 - Virtanen P, Gommers R, Oliphant TE, et al. (2020) SciPy 1.0: fundamental algorithms for scientific computing in Python. Nature Methods 17:261–272.

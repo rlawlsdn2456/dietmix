@@ -13,7 +13,7 @@ The workbench contains no code of either program: both model structures are re-i
 
 from __future__ import annotations
 
-VERSION = "0.9.1"
+VERSION = "0.10.0"
 URL = "https://rlawlsdn2456.github.io/dietmix/workbench/"
 
 REFS = {
@@ -243,6 +243,7 @@ def for_isoscape(opts, out, lang):
 GIS_KEYS = {
     "terrain": ["horn", "weiss", "riley", "terraintiles", "srtm", "conolly"],
     "catchment": ["tobler", "dijkstra", "conolly", "terraintiles", "srtm"],
+    "watershed": ["barnes", "ocallaghan", "terraintiles", "srtm"],
     "viewshed": ["wheatley", "conolly", "terraintiles", "srtm"],
     "pattern": ["clarkevans", "ripley", "besag", "lefever"],
     "kde": ["silverman", "scott"],
@@ -287,7 +288,7 @@ def for_gis(op, payload, out, lang):
         keys += ["horn", "terraintiles", "srtm"]
         return build(keys, (["maxent"] if model == "maxent" else []) + ["data"], lang)
     if op in GIS_KEYS:
-        return build(GIS_KEYS[op], ["calib"] if op == "spd" else ["data"] if op in ("terrain", "catchment", "viewshed") else [], lang)
+        return build(GIS_KEYS[op], ["calib"] if op == "spd" else ["data"] if op in ("terrain", "catchment", "watershed", "viewshed") else [], lang)
     return None
 
 

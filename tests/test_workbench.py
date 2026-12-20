@@ -415,6 +415,31 @@ class GISTests(unittest.TestCase):
         lon, lat = pyproj.Transformer.from_crs(5186, 4326, always_xy=True).transform(x0 + 4000, y0 - 3000)
         self.assertAlmostEqual(float(self.G.sample(self.G.RASTERS[key], [lat], [lon])[0]), 4.0, delta=0.06)
 
+    def test_heritage_snapshot_parser(self):
+        import xml.etree.ElementTree as ET
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import fetch_khs
+        x = ("<result><totalCnt>2</totalCnt><item><ccmaName><![CDATA[사적]]></ccmaName><ccbaMnm1><![CDATA[김해 봉황동 유적]]></ccbaMnm1>"
+             "<ccbaCtcdNm>경남</ccbaCtcdNm><ccbaKdcd>13</ccbaKdcd><ccbaCncl>N</ccbaCncl><longitude>128.8741748</longitude><latitude>35.23235145</latitude></item>"
+             "<item><ccbaMnm1>no point</ccbaMnm1><longitude>0</longitude><latitude>0</latitude></item></result>")
+        rows = fetch_khs.parse(ET.fromstring(x))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][:3], ["김해 봉황동 유적", "", "사적"])
+        self.assertEqual(rows[0][5:7], [35.232351, 128.874175])
+        self.assertFalse(rows[0][-1])
+
+    def test_watershed_nested_sites(self):
+        rr, cc = np.mgrid[0:101, 0:120]
+        z = (100 - 0.5 * cc + 2.0 * np.abs(rr - 50)).astype(np.float32)  # a valley along row 50 draining east
+        r = self.G.add_raster("valley", z, 35.0, 128.0, 35.1, 128.12, "valley", "m", "dem")
+        la, lo = self.G.centers(r)
+        pts = [{"name": "up", "lat": float(la[50]), "lon": float(lo[40])}, {"name": "down", "lat": float(la[52]), "lon": float(lo[100])}]
+        res = self.G.run("watershed", {"dem": "valley", "points": pts, "window_km": 50, "snap_m": 300, "stream_km2": 0.5})
+        rows = {row[0]: row for row in res["tables"]["basin"]["rows"]}
+        self.assertGreater(rows["down"][4], 2 * rows["up"][4])                       # total upstream grows downstream
+        self.assertAlmostEqual(rows["down"][5] + rows["up"][5], rows["down"][4], delta=0.05 * rows["down"][4])  # sub-basins partition it
+        self.assertEqual(len(res["layers"]), 3)
+
     def test_tobler_flat_speed_and_viewshed_wall(self):
         z = np.zeros((61, 61), np.float32) + 10
         r = self.G.add_raster("flat", z, 35.0, 128.0, 35.06, 128.07, "flat", "m", "dem")

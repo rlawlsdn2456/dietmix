@@ -733,6 +733,92 @@ def op_catchment(payload, lang):
             "tables": tables, "figures": {}, "notes": notes, "summary": summary}
 
 
+def op_watershed(payload, lang):
+    """Upstream basins of site points and a stream network from a filled DEM (priority-flood, D8)."""
+    from wb_sdmprep import fill_depressions, d8_accumulation, NB
+    r0 = RASTERS[payload["dem"]]
+    pts, lat, lon = _pts(payload)
+    if not len(pts):
+        raise ValueError(tr(lang, "유적 지점이 없습니다.", "No site points."))
+    win = float(payload.get("window_km", 20))
+    s, n = lat.min() - win / 110.574, lat.max() + win / 110.574
+    w = lon.min() - win / (111.32 * math.cos(math.radians(lat.mean())))
+    e = lon.max() + win / (111.32 * math.cos(math.radians(lat.mean())))
+    r = crop(r0, s, w, n, e, max_side=int(payload.get("max_side", 500)))
+    z = sea_mask(r["z"].astype(float))
+    filled = fill_depressions(z)
+    dx, dy = cell_size_m(r)
+    acc, dirn = d8_accumulation(filled, dx, dy)
+    area = cell_area_km2(r)
+    acc_km2 = acc * float(np.nanmean(area))
+    nr, nc = z.shape
+    la, lo = centers(r)
+    names = [str(p.get("name") or p.get("id") or i + 1) for i, p in enumerate(pts)]
+    snap_m = float(payload.get("snap_m", 300))
+    pour, rows, skipped = {}, [], []
+    for i, (a, b) in enumerate(zip(lat, lon)):
+        ii, jj = int(np.argmin(np.abs(la - a))), int(np.argmin(np.abs(lo - b)))
+        if not (la.min() - 1e-9 <= a <= la.max() + 1e-9 and lo.min() - 1e-9 <= b <= lo.max() + 1e-9) or not np.isfinite(z[ii, jj]):
+            skipped.append(names[i]); continue
+        ri = max(1, int(round(snap_m / dy))); rj = max(1, int(round(snap_m / float(dx[ii, 0]))))
+        a0, a1, b0, b1 = max(0, ii - ri), min(nr, ii + ri + 1), max(0, jj - rj), min(nc, jj + rj + 1)
+        ai, bj = np.mgrid[a0:a1, b0:b1]
+        near = np.hypot((ai - ii) * dy, (bj - jj) * dx[ii, 0]) <= max(snap_m, 0.5 * dy)
+        k = np.nanargmax(np.where(np.isfinite(z[a0:a1, b0:b1]) & near, acc[a0:a1, b0:b1], -1))
+        pi, pj = a0 + k // (b1 - b0), b0 + k % (b1 - b0)
+        pour.setdefault((pi, pj), len(pour) + 1)
+        rows.append([names[i], pour[(pi, pj)], float(np.hypot((pi - ii) * dy, (pj - jj) * dx[ii, 0])), float(z[pi, pj]), float(acc_km2[pi, pj])])
+    if not rows:
+        raise ValueError(tr(lang, "유적이 DEM 범위 밖이거나 바다 위에 있습니다.", "Sites lie outside the DEM or on the sea."))
+    # label = nearest pour point downstream: visit cells from low to high so each cell's receiver is labelled first
+    lab = np.zeros(nr * nc, int)
+    for (pi, pj), k in pour.items():
+        lab[pi * nc + pj] = k
+    di = np.array([d[0] for d in NB]); dj = np.array([d[1] for d in NB])
+    fd = dirn.ravel()
+    for c in np.argsort(np.where(np.isfinite(filled), filled, np.inf), axis=None):
+        if lab[c] or fd[c] < 0 or not np.isfinite(filled.flat[c]):
+            continue
+        i, j = divmod(int(c), nc)
+        a, b = i + di[fd[c]], j + dj[fd[c]]
+        if 0 <= a < nr and 0 <= b < nc:
+            lab[c] = lab[a * nc + b]
+    lab = lab.reshape(nr, nc).astype(float)
+    sub = {k: float(np.sum(np.where(lab == k, area, 0))) for k in pour.values()}
+    relief = {k: float(np.nanmax(np.where(lab == k, z, np.nan)) - z[pi, pj]) for (pi, pj), k in pour.items()}
+    for row in rows:
+        row += [sub[row[1]], relief[row[1]]]
+    lab[lab == 0] = np.nan
+    thr = float(payload.get("stream_km2", 1.0))
+    key = f"{payload['dem']}_basin"
+    add_raster(key, lab, r["south"], r["west"], r["north"], r["east"], tr(lang, "유역 (유적 하류점별)", "Basins (per site outlet)"), "", "categorical", r0["group"], "tab20", 1, max(pour.values()))
+    pal = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"]
+    layers = [layer_out(key, classes=[[k, pal[(k - 1) % len(pal)]] for k in sorted(pour.values())])]
+    skey = f"{payload['dem']}_stream"
+    add_raster(skey, np.where(acc_km2 >= thr, np.log10(acc_km2), np.nan), r["south"], r["west"], r["north"], r["east"],
+               tr(lang, "하천 (상류 면적 log10 km²)", "Streams (log10 upstream km²)"), "log10 km²", "value", r0["group"], "Blues", math.log10(thr), float(np.log10(np.nanmax(acc_km2))))
+    layers.append(layer_out(skey))
+    import contourpy
+    feats = []
+    for (pi, pj), k in pour.items():
+        g2 = contourpy.contour_generator(lo, la[::-1], (lab[::-1] == k).astype(float))
+        for line in g2.lines(0.5):
+            if len(line) >= 4:
+                feats.append({"type": "Feature", "properties": {"name": ", ".join(rw[0] for rw in rows if rw[1] == k), "basin": k},
+                              "geometry": {"type": "LineString", "coordinates": np.round(line, 6).tolist()}})
+    layers.append({"kind": "vector", "name": tr(lang, "유역 경계", "Basin outlines"), "geom": "line", "geojson": {"type": "FeatureCollection", "features": feats}, "key": key + "_line"})
+    cols = [tr(lang, "유적", "site"), tr(lang, "유역 번호", "basin"), tr(lang, "하류점 이동 (m)", "snap (m)"), tr(lang, "하류점 고도 (m)", "outlet elev. (m)"),
+            tr(lang, "전체 상류 면적 (km²)", "total upstream (km²)"), tr(lang, "소유역 면적 (km²)", "own sub-basin (km²)"), tr(lang, "유역 기복 (m)", "relief (m)")]
+    df = pd.DataFrame(rows, columns=cols).round(2)
+    note = tr(lang, f"우묵한 곳을 Priority-flood(Barnes et al. 2014)로 메우고 D8 흐름방향과 누적 셀(O'Callaghan & Mark 1984)로 계산했습니다. 유적은 반경 {snap_m:.0f} m 안의 누적값 최대 셀(하천)로 옮겨 하류점으로 삼았습니다. 상류에 다른 유적이 있으면 '소유역'은 그 유적 아래쪽만, '전체 상류 면적'은 위쪽 전부입니다. 하천은 상류 면적 {thr:g} km² 이상인 셀입니다.",
+                f"Depressions filled by priority-flood (Barnes et al. 2014); D8 directions and contributing cells (O'Callaghan & Mark 1984). Each site was moved to the highest-accumulation cell within {snap_m:.0f} m. With another site upstream, the own sub-basin stops there; total upstream area includes it. Streams: upstream area ≥ {thr:g} km².")
+    notes = [tr(lang, f"DEM 밖이거나 바다 위라 제외한 유적: {', '.join(skipped)}", f"Sites outside the DEM or on the sea: {', '.join(skipped)}")] if skipped else []
+    summary = {"methods": tr(lang, f"유역은 DEM(셀 약 {float(dy):.0f} m)에서 우묵지를 Priority-flood로 메운 뒤 D8 흐름방향으로 유적 하류점의 상류 범위를 구하였다(Barnes et al. 2014; O'Callaghan & Mark 1984).",
+                                 f"Basins were delineated on the DEM (cell ≈ {float(dy):.0f} m) after priority-flood filling, tracing D8 flow upstream of each site outlet (Barnes et al. 2014; O'Callaghan & Mark 1984)."),
+               "findings": [tr(lang, f"{rw[0]}: 상류 {rw[4]:.1f} km², 기복 {rw[6]:.0f} m", f"{rw[0]}: upstream {rw[4]:.1f} km², relief {rw[6]:.0f} m") for rw in rows[:15]]}
+    return {"layers": layers, "tables": {"basin": table(tr(lang, "유적별 유역", "Basins per site"), df, note)}, "figures": {}, "notes": notes, "summary": summary}
+
+
 def op_viewshed(payload, lang):
     r0 = RASTERS[payload["dem"]]
     pts, lat, lon = _pts(payload)
@@ -1247,7 +1333,7 @@ def run(op: str, payload: dict, bufs=None) -> dict:
     LANG_[0] = lang
     if op == "load":
         return op_load(payload, lang, bufs or {})
-    fn = {"info": op_info, "terrain": op_terrain, "extract": op_extract, "catchment": op_catchment, "viewshed": op_viewshed,
+    fn = {"info": op_info, "terrain": op_terrain, "extract": op_extract, "catchment": op_catchment, "watershed": op_watershed, "viewshed": op_viewshed,
           "pattern": op_pattern, "kde": op_kde, "hotspot": op_hotspot, "siteloc": op_site_location, "render": op_render, "export": op_export,
           "asc": op_asc, "import_grid": op_import_grid, "remove": op_remove}.get(op)
     if op in ("sdm",):

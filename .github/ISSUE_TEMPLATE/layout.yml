@@ -1,0 +1,21 @@
+name: "조판 템플릿 공유 / Layout template"
+description: "워크벤치 조판 템플릿을 공유 목록에 올리도록 신청합니다 / Submit a layout template to the shared gallery"
+title: "[layout] "
+labels: ["layout"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        조판 화면의 '템플릿 제출'을 누르면 아래 JSON 칸이 채워집니다. 지도 범위·자료·이미지는 들어가지 않고 배치만 들어갑니다. 검토 후 `workbench/layouts/index.json`에 추가됩니다.
+        The "Submit template" button in the layout view fills the JSON box. Only the arrangement is shared (no map extent, data or images). After review it is added to `workbench/layouts/index.json`.
+  - type: input
+    id: name
+    attributes: {label: "이름 / Name", placeholder: "예: A4 세로 — 보고서 도판"}
+    validations: {required: true}
+  - type: textarea
+    id: use
+    attributes: {label: "쓰임 / Intended use", placeholder: "보고서, 학술지(판형), 발표 …"}
+  - type: textarea
+    id: layout
+    attributes: {label: "템플릿 JSON / Template JSON", render: json}
+    validations: {required: true}

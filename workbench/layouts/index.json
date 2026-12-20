@@ -1,0 +1,264 @@
+{
+ "version": 1,
+ "updated": "2026-12-20",
+ "how_to_submit": "https://github.com/rlawlsdn2456/dietmix/issues/new?template=layout.yml",
+ "templates": [
+  {
+   "id": "a4-landscape-basic",
+   "title": {
+    "ko": "A4 가로 — 지도 · 범례 · 위치도",
+    "en": "A4 landscape — map, legend, locator"
+   },
+   "page": {
+    "size": "A4",
+    "orient": "landscape"
+   },
+   "items": [
+    {
+     "id": 1,
+     "type": "title",
+     "x": 12,
+     "y": 8,
+     "w": 273,
+     "h": 10,
+     "text": "유적 분포와 지형",
+     "size": 16,
+     "bold": true,
+     "align": "left"
+    },
+    {
+     "id": 2,
+     "type": "map",
+     "x": 14,
+     "y": 24,
+     "w": 196.0,
+     "h": 158,
+     "base": "osm",
+     "grid": true,
+     "contourLabels": true
+    },
+    {
+     "id": 3,
+     "type": "north",
+     "x": 197.0,
+     "y": 27,
+     "w": 10,
+     "h": 16
+    },
+    {
+     "id": 4,
+     "type": "legend",
+     "x": 218.0,
+     "y": 24,
+     "w": 67.0,
+     "h": 100.8,
+     "title": "범례",
+     "fontSize": 7.5,
+     "mapId": 2
+    },
+    {
+     "id": 5,
+     "type": "inset",
+     "x": 218.0,
+     "y": 130.8,
+     "w": 67.0,
+     "h": 54.6,
+     "mapId": 2,
+     "zoomOut": 8
+    },
+    {
+     "id": 6,
+     "type": "scalebar",
+     "x": 14,
+     "y": 187,
+     "w": 70,
+     "h": 9,
+     "mapId": 2,
+     "segments": 4
+    },
+    {
+     "id": 7,
+     "type": "text",
+     "x": 94,
+     "y": 188,
+     "w": 191,
+     "h": 8,
+     "text": "자료: 고고 자연과학 워크벤치 · 좌표계 WGS84 (웹 메르카토르 표시)",
+     "size": 6.5,
+     "align": "right"
+    }
+   ]
+  },
+  {
+   "id": "a4-portrait-report",
+   "title": {
+    "ko": "A4 세로 — 보고서 도판 (지도 위, 범례·그래프 아래)",
+    "en": "A4 portrait — report plate (map above, legend and chart below)"
+   },
+   "page": {
+    "size": "A4",
+    "orient": "portrait"
+   },
+   "items": [
+    {
+     "id": 1,
+     "type": "title",
+     "x": 14,
+     "y": 10,
+     "w": 182,
+     "h": 10,
+     "text": "그림 1. 유적 위치와 분석 결과",
+     "size": 13,
+     "bold": true,
+     "align": "left"
+    },
+    {
+     "id": 2,
+     "type": "map",
+     "x": 14,
+     "y": 24,
+     "w": 182,
+     "h": 150,
+     "base": "osm",
+     "grid": true,
+     "contourLabels": true
+    },
+    {
+     "id": 3,
+     "type": "north",
+     "x": 183,
+     "y": 28,
+     "w": 10,
+     "h": 16
+    },
+    {
+     "id": 4,
+     "type": "inset",
+     "x": 18,
+     "y": 28,
+     "w": 42,
+     "h": 40,
+     "mapId": 2,
+     "zoomOut": 8
+    },
+    {
+     "id": 5,
+     "type": "scalebar",
+     "x": 14,
+     "y": 177,
+     "w": 70,
+     "h": 9,
+     "mapId": 2,
+     "segments": 4
+    },
+    {
+     "id": 6,
+     "type": "legend",
+     "x": 14,
+     "y": 192,
+     "w": 60,
+     "h": 82,
+     "title": "범례",
+     "fontSize": 7,
+     "mapId": 2
+    },
+    {
+     "id": 7,
+     "type": "figure",
+     "x": 80,
+     "y": 192,
+     "w": 116,
+     "h": 82,
+     "svg": "",
+     "caption": "",
+     "figIndex": 0
+    },
+    {
+     "id": 8,
+     "type": "text",
+     "x": 14,
+     "y": 280,
+     "w": 182,
+     "h": 8,
+     "text": "자료: 고고 자연과학 워크벤치 · 좌표계 WGS84",
+     "size": 6.5,
+     "align": "right"
+    }
+   ]
+  },
+  {
+   "id": "a5-portrait-journal",
+   "title": {
+    "ko": "A5 세로 — 학술지 1단 지도 (벡터 배경)",
+    "en": "A5 portrait — single-column journal map (vector base)"
+   },
+   "page": {
+    "size": "A5",
+    "orient": "portrait"
+   },
+   "items": [
+    {
+     "id": 1,
+     "type": "map",
+     "x": 8,
+     "y": 8,
+     "w": 132,
+     "h": 170,
+     "base": "vector",
+     "grid": true,
+     "contourLabels": false
+    },
+    {
+     "id": 2,
+     "type": "north",
+     "x": 127,
+     "y": 12,
+     "w": 9,
+     "h": 14
+    },
+    {
+     "id": 3,
+     "type": "inset",
+     "x": 12,
+     "y": 12,
+     "w": 34,
+     "h": 32,
+     "mapId": 1,
+     "zoomOut": 8
+    },
+    {
+     "id": 4,
+     "type": "legend",
+     "x": 12,
+     "y": 132,
+     "w": 44,
+     "h": 42,
+     "title": "범례",
+     "fontSize": 6.5,
+     "mapId": 1
+    },
+    {
+     "id": 5,
+     "type": "scalebar",
+     "x": 8,
+     "y": 181,
+     "w": 60,
+     "h": 8,
+     "mapId": 1,
+     "segments": 4
+    },
+    {
+     "id": 6,
+     "type": "text",
+     "x": 8,
+     "y": 193,
+     "w": 132,
+     "h": 12,
+     "text": "그림 설명을 여기에 씁니다.",
+     "size": 7,
+     "align": "left"
+    }
+   ]
+  }
+ ]
+}

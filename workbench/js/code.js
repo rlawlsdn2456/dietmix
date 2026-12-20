@@ -16,7 +16,7 @@
   // ------------------------------------------------------------------ templates (cookbook R1–R9)
   const TPL = {
     python: [
-      ["py0", "자료 둘러보기", "Look at the data", `# T: 표 (T["gis"] 이 탭들의 지점 표, T["iso"] 아이소스케이프 탭 표, T["T03"] … 가져온 양식)
+      ["py0", "자료 둘러보기", "Look at the data", `# T: 표 (T["gis"] 이 탭들의 지점 표, T["iso"] 아이소스케이프 탭 표, T["stats"] 통계 탭 표, T["T03"] … 가져온 양식)
 # RASTERS: 불러온 래스터 {키: {"name", "z", "south", "west", "north", "east", ...}}
 # 도우미: show(df, 제목) 표 출력 · grid(키) → (값, 위도, 경도) · add_raster(z, like=키, name=...) 지도에 올리기
 #        pts(df) 표 → 지점 · recipe("lisa", ...) 워크벤치 레시피 실행 · sample(RASTERS[키], 위도, 경도)
@@ -165,7 +165,7 @@ writeRaster(rast(grid[, c("x", "y", "sd")], crs = "EPSG:5179"), "/out/iso_Sr_sd.
     saveDraft(); S.lang = l;
     document.querySelectorAll("#code-lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.l === l)));
     $("#code-tpl").innerHTML = TPL[l].map(([k, ko, en], i) => opt(k, LL(ko, en), i === 0)).join("");
-    $("#code-rpk").hidden = l !== "r";
+    $("#code-rpk").hidden = $("#code-rzip").hidden = l !== "r";
     const ed = await editor(); ed.mode(l);
     let d = null; try { d = localStorage.getItem(draftKey()); } catch (e) { /* storage off */ }
     ed.set(d || TPL[l][0][3]);
@@ -178,13 +178,14 @@ writeRaster(rast(grid[, c("x", "y", "sd")], crs = "EPSG:5179"), "/out/iso_Sr_sd.
     const out = {};
     if (GB()) { GB().api.init(); const g = edTable(GB().G.ed); if (g) out.gis = g; }
     const iso = edTable(W().iso && W().iso.ed); if (iso) out.iso = iso;
+    const st = edTable(W().stats && W().stats.ed); if (st) out.stats = st;
     if (window.WBRecipes) for (let i = 1; i <= 13; i++) {
       const code = "T" + String(i).padStart(2, "0"), rows = window.WBRecipes.formRows(code);
       if (rows.length) { const cols = Object.keys(rows[0]); out[code] = { cols, rows: rows.map((r) => cols.map((c) => r[c])) }; }
     }
     return out;
   }
-  const csv = (t) => "\ufeff" + [t.cols].concat(t.rows).map((r) => r.map((v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\n");
+  const csv = (t) => "\ufeff" + [t.cols].concat(t.rows).map((r) => r.map((v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\n") + "\n";
   const out = (s, append) => { const e = $("#code-out"); e.textContent = append ? e.textContent + s : s; e.hidden = !e.textContent; };
 
   // ------------------------------------------------------------------ Python
@@ -211,18 +212,42 @@ writeRaster(rast(grid[, c("x", "y", "sd")], crs = "EPSG:5179"), "/out/iso_Sr_sd.
     return w;
   }
   const mkdirp = async (w, p) => { try { await w.FS.mkdir(p); } catch (e) { /* exists */ } };
-  async function stageData(w) {
-    for (const d of ["/data", "/data/forms", "/data/rasters", "/out"]) await mkdirp(w, d);
-    await w.evalRVoid('unlink(list.files("/out", full.names = TRUE))');
-    const enc = new TextEncoder();
-    for (const [n, t] of Object.entries(tables())) await w.FS.writeFile(/^T\d\d$/.test(n) ? `/data/forms/${n}.csv` : `/data/${n}.csv`, enc.encode(csv(t)));
+  // [path, bytes] for /data: tables as CSV, forms under /data/forms, rasters as GeoTIFF under /data/rasters
+  async function dataFiles() {
+    const enc = new TextEncoder(), files = [];
+    for (const [n, t] of Object.entries(tables())) files.push([/^T\d\d$/.test(n) ? `/data/forms/${n}.csv` : `/data/${n}.csv`, enc.encode(csv(t))]);
     if ($("#code-rast").checked && GB()) {
       for (const r of Object.values(GB().G.rasters).filter((x) => x.kind !== "hillshade")) {
         const res = await GB().api.gisCall("export", { key: r.key, epsg: 4326, png: false });
         const f = Object.entries(res.files).find(([n]) => n.endsWith(".tif"));
-        if (f) await w.FS.writeFile(`/data/rasters/${f[0]}`, Uint8Array.from(atob(f[1].b64), (c) => c.charCodeAt(0)));
+        if (f) files.push([`/data/rasters/${f[0]}`, Uint8Array.from(atob(f[1].b64), (c) => c.charCodeAt(0))]);
       }
     }
+    return files;
+  }
+  async function stageData(w) {
+    for (const d of ["/data", "/data/forms", "/data/rasters", "/out"]) await mkdirp(w, d);
+    await w.evalRVoid('unlink(list.files("/out", full.names = TRUE))');
+    for (const [p, b] of await dataFiles()) await w.FS.writeFile(p, b);
+  }
+  // the same data and script for desktop R (packages webR lacks: sf, terra, gstat …); paths become relative to the unzipped folder
+  async function desktopZip(btn) {
+    btn.disabled = true;
+    try {
+      const JSZip = await window.WBReport.loadJSZip(), z = new JSZip();
+      for (const [p, b] of await dataFiles()) z.file(p.slice(1), b);
+      z.folder("out");
+      const src = (S.lang === "r" && S.ed ? S.ed.get() : "").replace(/(["'])\/(data|out)\//g, "$1$2/");
+      z.file("script.R", `# ${LL("압축을 푼 폴더를 작업 폴더로 두고 실행하세요: setwd(\"…\") 또는 RStudio에서 이 파일을 연 뒤 Session > Set Working Directory > To Source File Location", "Run with the unzipped folder as the working directory (RStudio: Session > Set Working Directory > To Source File Location)")}\ndir.create("out", showWarnings = FALSE)\n\n${src}`);
+      W().download("workbench_R_project.zip", await z.generateAsync({ type: "blob" }), "application/zip");
+    } catch (e) { out(String(e.message || e)); } finally { btn.disabled = false; }
+  }
+  function csvToStats(name, data) {
+    const wb = XLSX.read(new TextDecoder().decode(data), { type: "string" }), aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
+    if (!aoa.length) return;
+    if (W().stats.ed.nonEmptyCount() && !confirm(LL(`통계 탭 표를 ${name}(으)로 바꿀까요?`, `Replace the Statistics table with ${name}?`))) return;
+    W().stats.ed.setData(aoa[0].map(String), aoa.slice(1));
+    W().toast(LL(`${name}을(를) 통계 탭에 넣었습니다.`, `${name} loaded into the Statistics tab.`));
   }
   async function runR() {
     const w = await webr();
@@ -245,6 +270,7 @@ writeRaster(rast(grid[, c("x", "y", "sd")], crs = "EPSG:5179"), "/out/iso_Sr_sd.
       const data = await w.FS.readFile("/out/" + name);
       const b = document.createElement("button"); b.type = "button"; b.className = "btn tiny"; b.textContent = "⤓ " + name;
       b.onclick = () => W().download(name, new Blob([data]), "application/octet-stream"); row.appendChild(b);
+      if (/\.csv$/i.test(name)) { const c = document.createElement("button"); c.type = "button"; c.className = "btn tiny"; c.textContent = LL(`${name} → 통계 탭`, `${name} → Statistics`); c.onclick = () => csvToStats(name, data); row.appendChild(c); }
       if (/\.tiff?$/i.test(name) && GB()) {
         try { GB().api.init(); GB().initMap(); const GT = await GB().api.loadGeoTIFF(); await GB().api.readTiff(await GT.fromArrayBuffer(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)), name.replace(/\.[^.]+$/, ""), false, { kind: "value", group: "", epsg: "auto" }); }
         catch (e) { W().toast(name + ": " + e.message); }
@@ -266,17 +292,18 @@ writeRaster(rast(grid[, c("x", "y", "sd")], crs = "EPSG:5179"), "/out/iso_Sr_sd.
       <div class="modeseg" id="code-lang" role="group"><button type="button" data-l="python" aria-pressed="true">Python</button><button type="button" data-l="r" aria-pressed="false">R (webR)</button></div>
       <p class="small muted">${LL("코드는 이 브라우저 안에서만 돕니다. 파이썬은 워크벤치와 같은 엔진(Pyodide)이라 표·래스터를 바로 쓰고, R은 webR(WebAssembly용 R)을 처음 쓸 때 내려받습니다.", "Code runs only in this browser. Python shares the workbench engine (Pyodide) and sees its tables and rasters; R is webR (R for WebAssembly), downloaded on first use.")}</p>
       <label>${LL("견본 (Cookbook R1–R9)", "Templates (cookbook R1–R9)")}</label><select id="code-tpl"></select>
-      <div class="btnrow"><button type="button" class="btn tiny" id="code-use">${LL("견본 넣기", "Insert template")}</button><button type="button" class="btn tiny" id="code-dl">${LL("스크립트 받기", "Download script")}</button></div>
+      <div class="btnrow"><button type="button" class="btn tiny" id="code-use">${LL("견본 넣기", "Insert template")}</button><button type="button" class="btn tiny" id="code-dl">${LL("스크립트 받기", "Download script")}</button><button type="button" class="btn tiny" id="code-rzip" hidden>${LL("데스크톱 R용 ZIP (자료+스크립트)", "ZIP for desktop R (data + script)")}</button></div>
       <label class="inline"><input type="checkbox" id="code-rast" checked>${LL("R: 래스터를 /data/rasters에 GeoTIFF로 넣기", "R: put rasters in /data/rasters as GeoTIFF")}</label>
       <div id="code-rpk" hidden><label>${LL("R 패키지 설치 (webR 저장소)", "Install R packages (webR repository)")}</label><input id="code-pk" placeholder="spdep, gstat, terra, sf"><button type="button" class="btn tiny" id="code-inst">${LL("설치", "Install")}</button></div>
       <button type="button" class="btn primary run" id="code-run">${LL("실행 (Ctrl+Enter)", "Run (Ctrl+Enter)")}</button>
-      <p class="small muted">${LL("자료: 공간·환경 탭 표(gis), 아이소스케이프 탭 표(iso), 가져온 양식(T01–T13), 불러온 래스터. 결과 표·그림은 아래에, 래스터는 지도에 들어갑니다.", "Data: the GIS table (gis), the Isoscape table (iso), imported forms (T01–T13) and loaded rasters. Tables and figures appear below; rasters go to the map.")}</p>`;
+      <p class="small muted">${LL("자료: 공간·환경 탭 표(gis), 아이소스케이프 탭 표(iso), 통계 탭 표(stats), 가져온 양식(T01–T13), 불러온 래스터. 결과 표·그림은 아래에, 래스터는 지도에 들어갑니다.", "Data: the GIS table (gis), the Isoscape table (iso), the Statistics table (stats), imported forms (T01–T13) and loaded rasters. Tables and figures appear below; rasters go to the map.")}</p>`;
     $("#code-edcard").innerHTML = `<textarea id="code-src" spellcheck="false" rows="22"></textarea>`;
     S.ed = null;
     document.querySelectorAll("#code-lang button").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.l)));
     $("#code-use").addEventListener("click", useTemplate);
     $("#code-dl").addEventListener("click", () => W().download(S.lang === "r" ? "workbench_script.R" : "workbench_script.py", S.ed ? S.ed.get() : "", "text/plain"));
     $("#code-inst").addEventListener("click", installR);
+    $("#code-rzip").addEventListener("click", (e) => desktopZip(e.currentTarget));
     $("#code-run").addEventListener("click", run);
     $("#code-edcard").addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); } });
     setLang(S.lang);

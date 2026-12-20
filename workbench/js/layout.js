@@ -354,6 +354,7 @@
       <button type="button" class="btn tiny primary" data-exp="png">PNG 300 dpi</button><button type="button" class="btn tiny" data-exp="pdf">PDF</button><button type="button" class="btn tiny" data-exp="svg">${LL("SVG (편집용)", "SVG (editable)")}</button>
       <button type="button" class="btn tiny" id="ly-save">${LL("조판 저장", "Save layout")}</button><label class="btn tiny">${LL("조판 열기", "Open layout")}<input type="file" id="ly-load" accept=".json" hidden></label>
       <button type="button" class="btn tiny" id="ly-reset">${LL("기본 배치", "Default layout")}</button>
+      <select id="ly-tpl"><option value="">${LL("템플릿…", "Templates…")}</option></select><button type="button" class="btn tiny" id="ly-share">${LL("공유 링크", "Share link")}</button><button type="button" class="btn tiny" id="ly-submit">${LL("템플릿 제출", "Submit template")}</button>
       <button type="button" class="btn tiny" id="ly-close">${LL("← 지도로 돌아가기", "← Back to the map")}</button></div>
       <div class="lybody"><aside class="lyprops" id="ly-props"></aside><div class="lycanvas" id="ly-canvas"><div class="lypage" id="ly-page"><div id="ly-svg"></div><div id="ly-overlay"></div></div></div></div>
       <input type="file" id="ly-img" accept="image/*" hidden>`;
@@ -365,9 +366,61 @@
     $("#ly-reset").addEventListener("click", () => { defaults(); LY.sel = null; refresh(); });
     $("#ly-save").addEventListener("click", () => window.WB.download("layout.json", JSON.stringify({ page: LY.page, items: LY.items }), "application/json"));
     $("#ly-load").addEventListener("change", async (e) => { const f = e.target.files[0]; if (!f) return; try { const d = JSON.parse(await f.text()); LY.page = d.page; LY.items = d.items; LY.seq = Math.max(0, ...LY.items.map((x) => x.id)); refresh(); } catch (err) { toast(err.message); } });
+    fetch("layouts/index.json").then((r) => r.json()).then((d) => {
+      LY.gallery = d;
+      $("#ly-tpl").innerHTML += d.templates.map((t) => opt(t.id, t.title[LANG.cur] || t.title.ko)).join("");
+    }).catch(() => {});
+    $("#ly-tpl").addEventListener("change", (e) => { const t = LY.gallery && LY.gallery.templates.find((x) => x.id === e.target.value); if (t) applyTemplate(t); e.target.value = ""; });
+    $("#ly-share").addEventListener("click", () => {
+      const url = `${location.origin}${location.pathname}#layout=${b64(JSON.stringify(template()))}`;
+      (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast(LL("공유 링크를 복사했습니다. 받는 사람의 지도 범위·자료로 같은 배치가 열립니다.", "Share link copied. It opens the same arrangement with the recipient's map extent and data.")), () => prompt(LL("공유 링크", "Share link"), url));
+    });
+    $("#ly-submit").addEventListener("click", () => {
+      const g = (LY.gallery && LY.gallery.how_to_submit) || "https://github.com/rlawlsdn2456/dietmix/issues/new?template=layout.yml";
+      window.open(`${g}&layout=${encodeURIComponent(JSON.stringify(template(), null, 1))}`, "_blank", "noopener");
+    });
     $("#ly-img").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const it = addItem("image", true); it.src = r.result; refresh(); }; r.readAsDataURL(f); });
     window.addEventListener("resize", () => { if (!v.hidden) refresh(true); });
   }
+  // ------------------------------------------------------------------ templates: gallery, share link, submission
+  // A template is the arrangement only: no map extent, figure SVG or image data. Incoming templates (links, gallery) are untrusted.
+  const TYPES = ["map", "legend", "scalebar", "north", "title", "text", "inset", "figure", "image"];
+  function template() {
+    return { page: { size: LY.page.size, orient: LY.page.orient }, items: LY.items.map((x) => { const o = Object.assign({}, x); delete o.view; delete o.svg; delete o.src; return o; }) };
+  }
+  function sanitize(t) {
+    if (!t || !Array.isArray(t.items)) throw new Error(LL("템플릿 형식이 아닙니다.", "Not a layout template."));
+    const page = { size: PAGES[t.page && t.page.size] ? t.page.size : "A4", orient: t.page && t.page.orient === "portrait" ? "portrait" : "landscape" };
+    const items = t.items.filter((x) => x && TYPES.includes(x.type)).slice(0, 60).map((x) => {
+      const o = {};
+      // strings only where the renderer escapes them or compares them; everything else must be a number or a flag
+      for (const [k, v] of Object.entries(x)) {
+        if (typeof v === "string" && ["type", "text", "title", "caption"].includes(k)) o[k] = v.slice(0, 500);
+        else if ((typeof v === "number" && Number.isFinite(v)) || typeof v === "boolean") o[k] = v;
+      }
+      if (["osm", "topo", "sat", "vector", "none"].includes(x.base)) o.base = x.base;
+      if (["left", "center", "right"].includes(x.align)) o.align = x.align;
+      ["id", "x", "y", "w", "h"].forEach((k) => { o[k] = Number.isFinite(+o[k]) ? +o[k] : 10; });
+      return o;
+    });
+    return { page, items };
+  }
+  function applyTemplate(t) {
+    t = sanitize(t);
+    const st = window.WBGIS.state(), b = st.bounds || L.latLngBounds([35.1, 128.6], [35.4, 129.0]), figs = availableFigures();
+    LY.page = t.page;
+    LY.items = t.items.map((x) => {
+      if (x.type === "map") x.view = { west: b.getWest(), east: b.getEast(), south: b.getSouth(), north: b.getNorth() };
+      if (x.type === "figure") { const f = figs[x.figIndex || 0]; x.svg = f ? f.svg : ""; x.caption = x.caption || (f ? f.title : ""); }
+      if (x.type === "image") x.src = "";
+      return x;
+    });
+    LY.seq = Math.max(0, ...LY.items.map((x) => x.id)); LY.sel = null;
+    $("#ly-size").value = LY.page.size; $("#ly-orient").value = LY.page.orient;
+    refresh();
+  }
+  const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const unb64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
   function addItem(type, silent) {
     const [W, H] = pageWH();
     const m = LY.items.find((x) => x.type === "map");
@@ -511,5 +564,12 @@
   }
   function close() { $("#layout-view").hidden = true; $("#gis-main").hidden = false; setTimeout(() => window.WBGIS.G.map && window.WBGIS.G.map.invalidateSize(), 50); }
   window.WB && window.WB.onLang && document.addEventListener("DOMContentLoaded", () => window.WB.onLang.push(() => { const v = $("#layout-view"); if (v && v.dataset.ready) { v.dataset.ready = ""; if (!v.hidden) open(); } }));
-  window.WBLayout = { open, close, pageSVG, LY, frame };
+  // a shared link (#layout=…) opens the GIS tab's layout view with that arrangement
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!location.hash.startsWith("#layout=")) return;
+    let t; try { t = sanitize(JSON.parse(unb64(location.hash.slice(8)))); } catch (e) { toast(e.message); return; }
+    location.hash = "gis";
+    setTimeout(() => { try { open(); applyTemplate(t); toast(LL("공유받은 조판 템플릿을 열었습니다.", "Opened the shared layout template.")); } catch (e) { toast(e.message); } }, 600);
+  });
+  window.WBLayout = { open, close, pageSVG, LY, frame, applyTemplate, template, sanitize };
 })();

@@ -491,7 +491,7 @@
             <div><label>${LL("좌표계", "CRS")}</label><select id="gd-gee-crs">${opt("EPSG:5179", "UTM-K (5179)", true)}${opt("EPSG:4326", "WGS84 (4326)")}${opt("EPSG:5186", "5186")}</select></div></div>
             <textarea id="gd-gee" rows="7" readonly>${esc(gee)}</textarea><button type="button" class="btn tiny" id="gd-gee-copy">${LL("스크립트 복사", "Copy script")}</button></li>
           <li><b>PaleoClim (PCM)</b>: <a href="http://www.paleoclim.org" target="_blank" rel="noopener">paleoclim.org</a> — ${LL("고기후 모델(CCSM 등)로 만든 시기별 생물기후변수(bio1–bio19): 현재, 후기 홀로세(LH 4.2–0.3 ka), 중기 홀로세(MH 8.3–4.2 ka), 전기 홀로세(EH 11.7–8.3 ka), 영거드라이아스(YDS), 뵐링-알레뢰드(BA), 하인리히 1(HS1), 최종빙기 최성기(LGM) 등. 시기마다 같은 변수 이름(bio1 …)으로 올리고 '레이어 묶음'에 시기를 적으면 SDM을 그 시기로 투영할 수 있습니다.", "bioclimatic variables (bio1–bio19) from palaeoclimate models (CCSM etc.) for the present, Late, Middle and Early Holocene (LH, MH, EH), Younger Dryas (YDS), Bølling–Allerød (BA), Heinrich Stadial 1 (HS1) and LGM. Upload each period with the same variable names and its period as the group; SDM can then be projected to it.")}</li></ul></details>`, true) +
-      sec("gp-terrain", LL("② 지형 분석 · 등고선 · 보행 권역 · 가시권", "② Terrain, contours, catchments, viewsheds"), `
+      sec("gp-terrain", LL("② 지형 분석 · 등고선 · 보행 권역 · 유역 · 가시권", "② Terrain, contours, catchments, watersheds, viewsheds"), `
         <label>DEM</label><select id="gt-dem"></select>
         <div class="checks">${[["hillshade", LL("음영기복", "hillshade"), 1], ["elevation", LL("고도 색", "elevation colours")], ["contours", LL("등고선", "contours"), 1], ["slope", LL("경사도", "slope")], ["aspect", LL("사면 향", "aspect")], ["tpi", "TPI"], ["tri", "TRI"]]
           .map(([v, l, c]) => `<label><input type="checkbox" name="gt-prod" value="${v}" ${c ? "checked" : ""}>${l}</label>`).join("")}</div>
@@ -501,6 +501,9 @@
         <hr><b class="small">${LL("보행 시간 권역 (Tobler 보행 함수)", "Walking-time catchments (Tobler's hiking function)")}</b>
         <div class="row2"><div><label>${LL("시간 (분, 쉼표)", "Minutes (comma)")}</label><input id="gc-thr" value="30, 60, 120"></div><div><label>${LL("대상", "Sites")}</label><select id="gc-which">${opt("sel", LL("선택한 행", "selected row"))}${opt("all", LL("표의 모든 지점", "all points"), true)}</select></div></div>
         <button type="button" class="btn" id="gc-run">${LL("보행 권역 계산", "Compute catchments")}</button>
+        <hr><b class="small">${LL("유역 · 하천 (D8 흐름)", "Watersheds and streams (D8 flow)")}</b>
+        <div class="row3"><div><label>${LL("하천 기준 상류 면적 (km²)", "Stream threshold (km²)")}</label><input type="number" id="gw-thr" value="1" min="0.01" step="any"></div><div><label>${LL("하천으로 옮길 반경 (m)", "Snap radius (m)")}</label><input type="number" id="gw-snap" value="300" min="0"></div><div><label>${LL("대상", "Sites")}</label><select id="gw-which">${opt("sel", LL("선택한 행", "selected row"))}${opt("all", LL("표의 모든 지점", "all points"), true)}</select></div></div>
+        <button type="button" class="btn" id="gw-run">${LL("유역 계산", "Delineate watersheds")}</button>
         <hr><b class="small">${LL("가시권", "Viewshed")}</b>
         <div class="row3"><div><label>${LL("관측자 높이 (m)", "Observer (m)")}</label><input type="number" id="gv-oh" value="1.6" step="0.1"></div><div><label>${LL("대상 높이 (m)", "Target (m)")}</label><input type="number" id="gv-th" value="0" step="0.5"></div><div><label>${LL("반경 (km)", "Radius (km)")}</label><input type="number" id="gv-rad" value="8"></div></div>
         <label>${LL("대상", "Observers")}</label><select id="gv-which">${opt("sel", LL("선택한 행 (단일 가시권)", "selected row (single)"), true)}${opt("all", LL("모든 지점 (누적 가시권)", "all points (cumulative)"))}</select>
@@ -650,7 +653,7 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
     click("gd-gee-copy", () => { navigator.clipboard.writeText(geeScript()).then(() => toast(LL("복사했습니다.", "Copied."))).catch((e) => toast(e.message)); });
     $("#gp-dem").addEventListener("toggle", () => { const t = $("#gd-gee"); if (t) t.value = geeScript(); });
     $("#gm-group").addEventListener("change", refreshRasterLists);
-    click("gt-run", runTerrain); click("gc-run", runCatchment); click("gv-run", runViewshed); click("gx-run", runExtract);
+    click("gt-run", runTerrain); click("gc-run", runCatchment); click("gw-run", runWatershed); click("gv-run", runViewshed); click("gx-run", runExtract);
     click("gs-run", runPattern); click("gk-run", runKDE); click("gh-run", runHotspot); click("gl-run", runSiteLoc);
     click("gm-run", runSDM); click("gp-run", runSPD);
   }
@@ -853,6 +856,12 @@ Map.centerObject(region); Map.addLayer(dem, {min: 0, max: 800}, 'DEM');`;
     const res = await gisCall("catchment", { dem, points: lite(pts), thresholds: thr });
     handleLayers(res);
     showResult("catch", LL("보행 시간 권역", "Walking-time catchments"), res, [[LL("시간", "Minutes"), thr.join(", ")], [LL("지점 수", "Points"), pts.length]]);
+  });
+  const runWatershed = (btn) => run(btn, async () => {
+    const dem = needDem(); if (!dem) return; const pts = needPts(val("gw-which")); if (!pts) return;
+    const res = await gisCall("watershed", { dem, points: lite(pts), stream_km2: num("gw-thr", 1), snap_m: num("gw-snap", 300) });
+    handleLayers(res);
+    showResult("basin", LL("유역 분석", "Watersheds"), res, [[LL("하천 기준", "Stream threshold"), `${num("gw-thr", 1)} km²`], [LL("옮김 반경", "Snap radius"), `${num("gw-snap", 300)} m`], [LL("지점 수", "Points"), pts.length]]);
   });
   const runViewshed = (btn) => run(btn, async () => {
     const dem = needDem(); if (!dem) return; const pts = needPts(val("gv-which")); if (!pts) return;

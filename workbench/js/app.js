@@ -931,7 +931,7 @@
   // ------------------------------------------------------------------ tabs, language, boot
   function showTab(name) {
     if (name === "sdm") { name = "gis"; window.WB.wantSdm = true; }
-    if (!$(`#tab-${name}`)) name = "home";
+    if (!/^\w+$/.test(name) || !$(`#tab-${name}`)) name = "home";
     $$(".tab").forEach((s) => { s.hidden = s.id !== `tab-${name}`; });
     $$(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
     if (name === "stats" || name === "iso") PY.init().catch((e) => toast(e.message));
