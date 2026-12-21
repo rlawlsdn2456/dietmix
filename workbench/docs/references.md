@@ -1,6 +1,6 @@
 # 참고문헌 · References
 
-워크벤치 0.10.0이 쓰는 모형·프로그램·방법·자료의 문헌입니다. 이 파일은 `workbench/py/wb_cite.py`에서 자동으로 만듭니다(`python scripts/make_references.py`).
+워크벤치 0.11.0이 쓰는 모형·프로그램·방법·자료의 문헌입니다. 이 파일은 `workbench/py/wb_cite.py`에서 자동으로 만듭니다(`python scripts/make_references.py`).
 
 ## 인용 안내 · Citation notices
 
@@ -15,7 +15,7 @@
 
 ## 프로그램과 계산 라이브러리 · Software and libraries
 
-- Kim J (2026) Archaeo-Science Workbench (고고 자연과학 워크벤치), version 0.10.0. https://rlawlsdn2456.github.io/dietmix/workbench/ (source: https://github.com/rlawlsdn2456/dietmix). MIT License.
+- Kim J (2026) Archaeo-Science Workbench (고고 자연과학 워크벤치), version 0.11.0. https://rlawlsdn2456.github.io/dietmix/workbench/ (source: https://github.com/rlawlsdn2456/dietmix). MIT License.
 - The Pyodide development team (2021–) Pyodide: Python in the browser with WebAssembly. https://pyodide.org. doi:10.5281/zenodo.5156931.
 - Harris CR, Millman KJ, van der Walt SJ, et al. (2020) Array programming with NumPy. Nature 585:357–362.
 - Virtanen P, Gommers R, Oliphant TE, et al. (2020) SciPy 1.0: fundamental algorithms for scientific computing in Python. Nature Methods 17:261–272.
@@ -110,6 +110,12 @@
 - Hengl T, Nussbaum M, Wright MN, Heuvelink GBM, Gräler B (2018) Random forest as a generic framework for predictive modeling of spatial and spatio-temporal variables. PeerJ 6:e5518.
 - Wunder MB (2010) Using isoscapes to model probability surfaces for determining geographic origins. In: West JB, Bowen GJ, Dawson TE, Tu KP (eds) Isoscapes. Springer, Dordrecht, pp 251–270.
 - Ma C, Vander Zanden HB, Wunder MB, Bowen GJ (2020) assignR: an R package for isotope-based geographic assignment. Methods in Ecology and Evolution 11:996–1001.
+- Courtiol A, Rousset F (2017) Modelling isoscapes using mixed models. bioRxiv 207662. doi:10.1101/207662
+- Courtiol A, Rousset F, Rohwäder M-S, Soto DX, Lehnert LS, Voigt CC, Hobson KA, Wassenaar LI, Kramer-Schadt S (2019) Isoscape computation and inference of spatial origins with mixed models using the R package IsoriX. In: Hobson KA, Wassenaar LI (eds) Tracking Animal Migration with Stable Isotopes, 2nd edn. Academic Press, London, pp 207–236. doi:10.1016/B978-0-12-814723-8.00009-X
+- Courtiol A, Rousset F, Kramer-Schadt S. IsoriX: isoscape computation and inference of spatial origins using mixed models (R package). https://CRAN.R-project.org/package=IsoriX ; https://courtiol.r-universe.dev/IsoriX
+- Rousset F, Ferdy J-B (2014) Testing environmental and genetic effects in the presence of spatial autocorrelation. Ecography 37:781–790.
+- Fisher RA (1925) Statistical Methods for Research Workers. Oliver and Boyd, Edinburgh.
+- Pollard AM, Pellegrini M, Lee-Thorp JA (2011) Technical note: some observations on the conversion of dental enamel δ18Op values to δ18Ow to determine human mobility. American Journal of Physical Anthropology 145:499–504.
 - Balasse M, Obein G, Ughetto-Monfrin J, Mainland I (2012) Investigating seasonality and season of birth in past herds: a reference set of sheep enamel stable oxygen isotope ratios. Archaeometry 54:349–368.
 - Passey BH, Cerling TE (2002) Tooth enamel mineralization in ungulates: implications for recovering a primary isotopic time-series. Geochimica et Cosmochimica Acta 66:3225–3234.
 - Ramirez-Villegas J, Jarvis A (2010) Downscaling global circulation model outputs: the delta method. Decision and Policy Analysis Working Paper 1. CIAT, Cali.

@@ -13,7 +13,7 @@ The workbench contains no code of either program: both model structures are re-i
 
 from __future__ import annotations
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 URL = "https://rlawlsdn2456.github.io/dietmix/workbench/"
 
 REFS = {
@@ -106,6 +106,12 @@ REFS = {
     "hengl2007": "Hengl T, Heuvelink GBM, Rossiter DG (2007) About regression-kriging: from equations to case studies. Computers & Geosciences 33:1301–1315.",
     "hengl2018": "Hengl T, Nussbaum M, Wright MN, Heuvelink GBM, Gräler B (2018) Random forest as a generic framework for predictive modeling of spatial and spatio-temporal variables. PeerJ 6:e5518.",
     "valavi2019": "Valavi R, Elith J, Lahoz-Monfort JJ, Guillera-Arroita G (2019) blockCV: an R package for generating spatially or environmentally separated folds for k-fold cross-validation of species distribution models. Methods in Ecology and Evolution 10:225–232.",
+    "courtiol2017": "Courtiol A, Rousset F (2017) Modelling isoscapes using mixed models. bioRxiv 207662. doi:10.1101/207662",
+    "courtiol2019": "Courtiol A, Rousset F, Rohwäder M-S, Soto DX, Lehnert LS, Voigt CC, Hobson KA, Wassenaar LI, Kramer-Schadt S (2019) Isoscape computation and inference of spatial origins with mixed models using the R package IsoriX. In: Hobson KA, Wassenaar LI (eds) Tracking Animal Migration with Stable Isotopes, 2nd edn. Academic Press, London, pp 207–236. doi:10.1016/B978-0-12-814723-8.00009-X",
+    "isorix_pkg": "Courtiol A, Rousset F, Kramer-Schadt S. IsoriX: isoscape computation and inference of spatial origins using mixed models (R package). https://CRAN.R-project.org/package=IsoriX ; https://courtiol.r-universe.dev/IsoriX",
+    "rousset2014": "Rousset F, Ferdy J-B (2014) Testing environmental and genetic effects in the presence of spatial autocorrelation. Ecography 37:781–790.",
+    "fisher1925": "Fisher RA (1925) Statistical Methods for Research Workers. Oliver and Boyd, Edinburgh.",
+    "pollard2011": "Pollard AM, Pellegrini M, Lee-Thorp JA (2011) Technical note: some observations on the conversion of dental enamel δ18Op values to δ18Ow to determine human mobility. American Journal of Physical Anthropology 145:499–504.",
     "wunder2010": "Wunder MB (2010) Using isoscapes to model probability surfaces for determining geographic origins. In: West JB, Bowen GJ, Dawson TE, Tu KP (eds) Isoscapes. Springer, Dordrecht, pp 251–270.",
     "ma2020": "Ma C, Vander Zanden HB, Wunder MB, Bowen GJ (2020) assignR: an R package for isotope-based geographic assignment. Methods in Ecology and Evolution 11:996–1001.",
     "ramirez2010": "Ramirez-Villegas J, Jarvis A (2010) Downscaling global circulation model outputs: the delta method. Decision and Policy Analysis Working Paper 1. CIAT, Cali.",
@@ -309,6 +315,14 @@ def attach(name, args, out):
         c = for_isoscape(args.get("opts") or {}, out, lang)
     elif name == "gis":
         c = for_gis(args.get("op", ""), args, out, lang)
+    elif name == "isorix":
+        op = args.get("op", "")
+        keys = ["courtiol2019", "courtiol2017", "isorix_pkg", "rousset2014", "bowen"]
+        if op == "calib":
+            keys += {"desk": ["daux", "chenery", "brand2014", "pollard2011"]}.get(args.get("method"), [])
+        if op == "find":
+            keys += ["fisher1925"]
+        c = build(keys, [], lang)
     elif name == "recipe":
         c = build(RECIPE.get(args.get("op", ""), []), [], lang) if args.get("op") in RECIPE else None
     if c:
@@ -324,7 +338,7 @@ def catalogue(lang="ko"):
         (("MaxEnt·분포 모형 — 반드시 인용", "MaxEnt and distribution models — must be cited"), ["maxent2006", "maxent2008", "maxent2017", "maxent_tutorial", "maxent_software", "fithian", "renner", "elith2011", "merow", "fielding", "liu", "roberts", "elith2010", "dormann", "mccullagh", "breiman", "hirzel2006", "muscarella2014", "kass2021", "valavi2019"]),
         (("방사성탄소 보정·SPD", "Radiocarbon calibration and SPD"), ["intcal20", "marine20", "bronkramsey", "shennan", "timpson", "crema2016", "crema2021"]),
         (("통계·동위원소", "Statistics and isotopes"), ["shapiro", "levene", "welch", "kruskal", "mannwhitney", "gameshowell", "dunn", "holm", "cohen", "cramer", "pca", "siber", "layman", "tukey", "deniro", "ambrose", "vanklinken", "leethorp", "craig", "dansgaard", "oleary"]),
-        (("아이소스케이프", "Isoscapes"), ["bowen", "west", "matheron", "cressie", "shepard", "moran", "bataille", "brand2014", "chenery", "daux", "hengl2007", "hengl2018", "wunder2010", "ma2020", "balasse2012", "passey2002", "ramirez2010"]),
+        (("아이소스케이프", "Isoscapes"), ["bowen", "west", "matheron", "cressie", "shepard", "moran", "bataille", "brand2014", "chenery", "daux", "hengl2007", "hengl2018", "wunder2010", "ma2020", "courtiol2017", "courtiol2019", "isorix_pkg", "rousset2014", "fisher1925", "pollard2011", "balasse2012", "passey2002", "ramirez2010"]),
         (("지형·공간통계", "Terrain and spatial statistics"), ["horn", "weiss", "riley", "tobler", "dijkstra", "wheatley", "conolly", "clarkevans", "ripley", "besag", "lefever", "silverman", "scott", "getisord", "ordgetis", "anselin1995", "bh1995", "ks", "rayleigh", "barnes", "ocallaghan", "beven"]),
         (("자료원", "Data sources"), ["terraintiles", "srtm", "osm", "naturalearth", "paleoclim", "worldclim", "chelsa", "chelsatrace"]),
     ]

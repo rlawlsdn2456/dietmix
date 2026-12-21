@@ -774,3 +774,52 @@ class CitationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IsoriXTests(unittest.TestCase):
+    """IsoriX tab: regression pivot, the full synthetic workflow and p-value behaviour."""
+
+    def test_desk_inverse_pivot_matches_forward_fit(self):
+        import wb_isorix as X
+        rng = np.random.default_rng(3)
+        x = rng.normal(-7, 1.5, 40)                      # source (water)
+        y = 21.9 + 0.65 * x + rng.normal(0, 0.4, 40)     # sample (phosphate)
+        A = np.c_[np.ones(40), y]
+        (c, d), *_ = np.linalg.lstsq(A, x, rcond=None)   # published inverse fit: source ~ sample
+        s2 = float(np.sum((x - c - d * y) ** 2) / 38)
+        se = np.sqrt(np.diag(s2 * np.linalg.inv(A.T @ A)))
+        a, b, cov, phi = X.invert_desk(c, d, se[0], se[1], s2, 40, np.sign(y.mean()))
+        B = np.c_[np.ones(40), x]
+        (a0, b0), *_ = np.linalg.lstsq(B, y, rcond=None)
+        s0 = float(np.sum((y - a0 - b0 * x) ** 2) / 38)
+        self.assertAlmostEqual(a, a0, 8)
+        self.assertAlmostEqual(b, b0, 8)
+        self.assertAlmostEqual(phi, s0, 8)
+        np.testing.assert_allclose(cov, s0 * np.linalg.inv(B.T @ B), rtol=1e-6)
+
+    def test_synthetic_workflow(self):
+        import wb_gis as G
+        import wb_isorix as X
+        la, lo = np.linspace(38.6, 34.2, 90), np.linspace(125.9, 129.6, 80)
+        LA, LO = np.meshgrid(la, lo, indexing="ij")
+        G.add_raster("isx_test_dem", np.clip(300 + 400 * np.sin(LA * 2) * np.cos(LO * 1.5), 0, None), 34.2, 125.9, 38.6, 129.6, "DEM", "m", "dem")
+        ex = X.op_example({}, "ko")
+        fit = X.op_fit({"sources": ex["sources"], "dem": "isx_test_dem", "fix": ["elev", "lat_abs"], "max_side": 80}, "ko")
+        self.assertEqual(fit["data"]["n"], 36)
+        self.assertIn("isx_aic", fit["tables"])
+        maps = X.STATE["fit"]["maps"]
+        self.assertTrue(np.allclose(maps["mean_respVar"], maps["mean_predVar"] + maps["mean_residVar"], equal_nan=True))
+        self.assertGreater(np.nanmax(maps["mean_predVar"]), np.nanmin(maps["mean_predVar"]))
+        cal = X.op_calib({"method": "wild", "calib": ex["calib"]}, "ko")
+        C = X.STATE["calib"]
+        self.assertLess(abs(C["b"] - 0.649), 0.25)      # synthetic truth: sample = 21.9 + 0.649 · water
+        self.assertIn("isx_calib", cal["tables"])
+        res = X.op_find({"assign": ex["assign"]}, "ko")
+        rows = res["tables"]["isx_find"]["rows"]
+        self.assertEqual(len(rows), 10)
+        inside = sum(r[7] == "예" for r in rows[:6])    # the first six were made at the find site
+        self.assertGreaterEqual(inside, 5)
+        self.assertEqual(len(res["tables"]["isx_group"]["rows"]), 2)
+        # a value far outside the isoscape is excluded nearly everywhere
+        far = X.op_find({"assign": {"cols": ["시료", "시료값"], "rows": [["far", 40.0]]}}, "ko")
+        self.assertLess(far["tables"]["isx_find"]["rows"][0][6], 0.01)

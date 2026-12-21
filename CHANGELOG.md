@@ -1,5 +1,11 @@
 # Changelog
 
+## Workbench 0.11.0 (2026-12-21)
+
+- **IsoriX tab** (`workbench/py/wb_isorix.py`, `js/isorix.js`): IsoriX-style origin inference for archaeological δ18O, δ2H and 87Sr/86Sr. prepsources aggregation (months filter); isofit with fixed effects (elev, lat_abs, lat_2, long, long_2), a Matérn spatial effect on great-circle distance (ν estimated or fixed), an uncorrelated effect and a residual dispersion model (bias-corrected log variances); conditional AIC model comparison and spatial-block CV RMSE; isoscape rasters (mean, mean_predVar, mean_residVar, mean_respVar, disp, disp_predVar) on a DEM fetched for the sources; calibfit wild (isoscape prediction covariance × slope²), lab, desk (presets: Daux et al. 2008, Chenery et al. 2012, Brand et al. 2014 conversion, same scale) and desk_inverse (pivot from summary statistics); calibscape; isofind p-value maps per sample and Fisher group maps, region table with find-site check; SYNTHETIC example; R script + data ZIP for the real package.
+- **Guide** `workbench/docs/isorix_guide.ko.md`: functions, principles, the four variances, calibration methods, assignment test, archaeological cautions, how to read every output.
+- New references: Courtiol & Rousset 2017, Courtiol et al. 2019, IsoriX package, Rousset & Ferdy 2014, Fisher 1925, Pollard et al. 2011.
+
 ## Workbench 0.10.0 (2026-12-20)
 
 - **External data** (GIS tab, `js/external.js`): Korea Heritage Service designated heritage from a weekly snapshot of its open API (`scripts/fetch_khs.py`, `.github/workflows/khs.yml` → `workbench/data/khs_heritage.json`), filtered by kind, province, name and map view, added to the site table or as a map layer; IsoArcH measurements by country from the public export API of explorer.isoarch.org, organic and mineral measures joined by sample, loaded into the Statistics, Isoscape or site table with the dataset DOIs and licences.

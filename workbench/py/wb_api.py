@@ -6,7 +6,7 @@ import traceback
 
 import wb_common
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 
 
 def _san(o):
@@ -48,6 +48,11 @@ def call(name: str, payload: str, bufs=None) -> str:
             import wb_recipes
             wb_common.close_all("rc_")
             out = wb_recipes.run(args.get("op", ""), args, args.get("lang", "ko"))
+        elif name == "isorix":
+            import wb_isorix
+            if args.get("op") != "presets":
+                wb_common.close_all("isx_")
+            out = wb_isorix.run(args.get("op", ""), args, args.get("lang", "ko"))
         elif name == "code":
             import wb_recipes
             out = wb_recipes.run_code(args, args.get("lang", "ko"))
@@ -62,7 +67,7 @@ def call(name: str, payload: str, bufs=None) -> str:
                    "pandas": pandas.__version__, "matplotlib": matplotlib.__version__}
         else:
             raise ValueError(f"unknown call: {name}")
-        if name in ("stats", "isoscape", "gis", "recipe"):
+        if name in ("stats", "isoscape", "gis", "recipe", "isorix"):
             import wb_cite
             out = wb_cite.attach(name, args, out)
         return json.dumps({"ok": True, "result": _san(out)}, allow_nan=False, default=str)
